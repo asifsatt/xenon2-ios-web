@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Xenon 2 player</title>
+<meta name="claude:search" content="A touch-screen player for Xenon 2 Megablast, the vertical scrolling shoot 'em up, built for Safari on iPhone and iPad. A person picks their own copy of the CDTV game files, then plays with an on-screen stick and two fire buttons, a controller or a keyboard. Deep sea-green poster with a coral alien shoreline and a small white ship. Also known as: Amiga shooter, retro shmup, WHDLoad game in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#06262b">
+<!-- install -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--sea:#06262b;--deep:#031518;--coral:#ff6a4d;--bone:#f3ead8;--mute:#9fc0bd;--rock:#7a2b2f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--sea);overscroll-behavior:none}
+body{color:var(--bone);font:500 16px/1.5 "Chakra Petch",ui-rounded,system-ui,sans-serif}
+[hidden]{display:none!important}
+button,label.pick{font:inherit;font-weight:700;color:inherit;border:0;border-radius:12px;min-height:48px;padding:11px 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation;text-align:center}
+button:focus-visible,label.pick:focus-within{outline:3px solid var(--bone);outline-offset:3px}
+.main,label.main{background:var(--coral);color:#2a0a06}.plain{background:#124046}
+button:disabled{opacity:.45;cursor:default}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+
+#setup{min-height:100%;display:grid;grid-template-rows:minmax(230px,42vh) auto}
+#poster{position:relative;overflow:hidden;background:var(--deep)}
+#poster svg{position:absolute;inset:0;width:100%;height:100%}
+#poster h1{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:18px;margin:0;font-size:clamp(38px,11vw,52px);line-height:1;text-shadow:0 2px 0 var(--deep)}
+#files{padding:22px max(20px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));max-width:640px;width:100%}
+#files p{margin:0 0 16px;max-width:60ch}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #1b4c52}
+.row b{display:block}.row span{color:var(--mute);font-size:14px;line-height:1.4;display:block;overflow-wrap:anywhere}
+.row label{flex:none}
+#play{width:100%;margin:8px 0 14px;font-size:19px;min-height:56px}
+#problem{background:var(--rock);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+small{color:var(--mute);font-size:13.5px;line-height:1.5;display:block}a{color:var(--coral)}
+
+#game{position:fixed;inset:0;background:#000;display:grid;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+grid-template:"view view" auto "stick fire" minmax(0,1fr) / 1fr 1fr}
+#view{grid-area:view;position:relative;display:grid;place-items:center}
+canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background:#000}
+#stick,#fire{position:relative;touch-action:none;background:var(--sea)}#stick{grid-area:stick}#fire{grid-area:fire}
+#base,#knob{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#base{width:132px;height:132px;left:50%;top:50%;background:#0d3a40;box-shadow:inset 0 0 0 2px #1f5a61}
+#knob{width:58px;height:58px;left:50%;top:50%;background:var(--bone);box-shadow:0 4px 0 #a99f8b}
+.pad{position:absolute;border-radius:50%;padding:0;touch-action:none;font-size:24px;box-shadow:0 5px 0 #0008}
+.pad.on{transform:translateY(4px);box-shadow:0 1px 0 #0008}
+#a{width:104px;height:104px;right:14%;top:calc(50% - 62px);background:var(--coral);color:#2a0a06}
+#b{width:68px;height:68px;right:calc(14% + 92px);top:calc(50% + 28px);background:#2e8f92;color:#021517}
+#pause{position:absolute;right:12px;bottom:12px;min-height:44px;padding:8px 16px;font-size:14px;background:#124046}
+@media(orientation:landscape){
+ #game{grid-template:"stick view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
+ canvas{height:var(--h,100vh);width:auto;max-width:calc(100vw - 256px);object-fit:contain}
+ #stick,#fire{background:#000}#a{right:calc(50% - 40px);top:calc(50% - 40px);width:92px;height:92px}
+ #b{right:calc(50% + 6px);top:calc(50% - 116px)}
+ #setup{grid-template:auto / 1fr 1.2fr}#poster{min-height:100vh}#files{align-self:center}}
+#game.keys{grid-template:"view" minmax(0,1fr) / 1fr}#game.keys #stick,#game.keys .pad{display:none}
+#game.keys #fire{position:absolute;right:0;bottom:0;width:110px;height:64px;background:none;grid-area:auto}
+#game.keys canvas{height:var(--h,100vh);width:auto;max-width:100vw;object-fit:contain}
+
+#menu{position:fixed;inset:0;background:#021013d9;display:grid;place-items:center;padding:20px;overflow:auto}
+#menu div{display:grid;gap:10px;width:min(320px,100%)}#menu h2{margin:0 0 4px;font-size:32px;line-height:1.05}
+#menu pre{margin:0;max-height:26vh;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+</style>
+</head>
+<body>
+<main id="setup">
+  <div id="poster">
+    <svg viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="w" x2="0" y2="1"><stop stop-color="#0f5a5f"/><stop offset="1" stop-color="#06262b"/></linearGradient>
+        <linearGradient id="c" x2="1"><stop stop-color="#ff6a4d"/><stop offset="1" stop-color="#b93a3a"/></linearGradient>
+      </defs>
+      <rect width="400" height="320" fill="url(#w)"/>
+      <g fill="#cfe9e2"><circle cx="150" cy="40" r="1.5"/><circle cx="214" cy="22" r="1"/><circle cx="262" cy="86" r="1.6"/><circle cx="176" cy="122" r="1"/><circle cx="238" cy="160" r="1.3"/><circle cx="140" cy="196" r="1.2"/><circle cx="196" cy="70" r="1"/></g>
+      <path fill="#0b464b" d="M0 0h118c26 28-18 52 4 84s34 50 6 88-6 80-30 148H0zM400 0H296c-30 34 14 62-8 98s-26 66 4 100 4 78 20 122h88z"/>
+      <path fill="#7a2b2f" d="M0 0h74c22 34-20 50 4 82s26 56 0 84 8 86-18 154H0zM400 0h-66c-24 30 12 58-6 92s-20 62 8 94 0 90 14 134h50z"/>
+      <path fill="url(#c)" d="M0 0h44c20 30-16 48 4 78s18 54-4 82 10 84-10 160H0zM400 0h-36c-18 30 10 56-4 88s-14 60 8 92 0 92 8 140h24z"/>
+      <g fill="#ffd9a8"><circle cx="22" cy="60" r="9"/><circle cx="14" cy="142" r="6"/><circle cx="24" cy="214" r="10"/><circle cx="384" cy="84" r="8"/><circle cx="388" cy="176" r="6"/></g>
+      <g fill="#7a2b2f"><circle cx="24" cy="61" r="4"/><circle cx="26" cy="216" r="4.5"/><circle cx="382" cy="85" r="3.5"/></g>
+      <g transform="translate(214 62)"><path fill="#2e8f92" d="M-34 8c0-30 68-30 68 0 0 14-14 10-16 24-4-10-10-10-12 4-2-14-10-14-12 0-2-14-8-14-12-4-2-14-16-10-16-24z"/><path fill="#1b6b70" d="M6-14c16 2 28 10 28 22 0 14-14 10-16 24-4-10-10-10-12 4 6-16 8-34 0-50z"/><ellipse cx="-12" cy="4" rx="7" ry="8" fill="#f3ead8"/><ellipse cx="14" cy="4" rx="7" ry="8" fill="#f3ead8"/><circle cx="-11" cy="7" r="3.4" fill="#031518"/><circle cx="13" cy="7" r="3.4" fill="#031518"/></g>
+      <g fill="#ffd9a8"><rect x="188" y="146" width="4" height="22" rx="2"/><rect x="212" y="146" width="4" height="22" rx="2"/></g>
+      <g transform="translate(202 208)"><path fill="#a9b9b4" d="M0-34 9-8 36 12v10L10 16 6 26H-6l-4-10-26 6V12L-9-8z"/><path fill="#f3ead8" d="M0-34-9-8-36 12v10l26-6 4 10h6z"/><path fill="#ff6a4d" d="M-5-6h10l-2 14h-6z"/><path fill="#ffd9a8" d="M-5 26H5L0 44z"/></g>
+    </svg>
+    <h1>Xenon 2</h1>
+  </div>
+  <section id="files">
+    <p>Add your own copy of the CDTV version once. It stays on this device and is never uploaded.</p>
+    <div class="row"><div><b>Game</b><span id="gameState">Xenon2_v1.7_CDTV.lha, the WHDLoad install</span></div>
+      <label class="pick main" id="gamePick">Choose<input type="file" id="gameFile" multiple></label></div>
+    <div class="row"><div><b>Music (optional)</b><span id="musicState">Your CDTV disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
+      <label class="pick plain">Choose<input type="file" id="musicFile" multiple></label></div>
+    <p id="problem" role="alert" hidden></p>
+    <button id="play" class="main" disabled>Play</button>
+    <small>Runs the original 68000 code on <a href="https://github.com/Team-Resurgent/RXDK-Xenon2">RXDK-Xenon2</a>’s Amiga runtime (GPLv3). A controller or keyboard also works: arrows to move, Z or Space to fire, X for the second button.</small>
+  </section>
+</main>
+
+<div id="game" hidden>
+  <div id="view"><canvas id="screen" width="320" height="256" aria-label="The game"></canvas></div>
+  <div id="stick"><i id="base"></i><i id="knob"></i></div>
+  <div id="fire"><button class="pad" id="a" aria-label="Fire">A</button><button class="pad" id="b" aria-label="Second button">B</button><button id="pause">Pause</button></div>
+</div>
+
+<div id="menu" hidden><div>
+  <h2 id="menuTitle">Paused</h2>
+  <pre id="menuText" hidden></pre>
+  <button id="resume" class="main">Resume</button>
+  <button id="sound" class="plain">Sound: on</button>
+  <button id="auto" class="plain">Auto-fire: off</button>
+  <button id="restart" class="plain">Restart game</button>
+  <button id="quit" class="plain">Change files</button>
+</div></div>
+
+<script src="core.js"></script>
+<script src="files.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
