@@ -77,7 +77,9 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
 
   // The CD track: a 441 Hz tone on the left, from past its pregap.
   check("sound plays", await page.evaluate(() => App.Sound.context.state === "running" && App.Sound.peak > 0.1), String(await page.evaluate(() => App.Sound.peak)));
-  check("the disc's track plays", /CD play track 2/.test(log) && await page.evaluate(() => App.Music.at > 44100), String(await page.evaluate(() => App.Music.at)));
+  // The tone loops, so its position comes back to 0: watch for it well in.
+  const played = await page.waitForFunction(() => App.Music.at > 44100, null, { timeout: 8000 }).then(() => true, () => false);
+  check("the disc's track plays", /CD play track 2/.test(log) && played);
 
   await page.tap("#pause");
   const paused = await page.evaluate(() => App.frames);
