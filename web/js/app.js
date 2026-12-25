@@ -170,23 +170,23 @@ const App = (() => {
     for (const type of ["blur", "pagehide", "orientationchange"]) addEventListener(type, letGo);
   }
   function stick() {
-    const zone = $("stick"), base = $("base"), knob = $("knob"), REACH = 46;
+    // The left half of the screen, picture included. Nothing shows: the ship
+    // steers from wherever the finger lands.
+    const zone = $("stick"), REACH = 46;
     let finger = null, cx = 0, cy = 0;
-    const place = (e, x, y) => { e.style.left = x + "px"; e.style.top = y + "px"; };
+    $("steer").hidden = setting("steered") === "yes";
     const move = (e) => {
-      const box = zone.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+      const x = e.clientX, y = e.clientY;
       const d = Math.hypot(x - cx, y - cy);
       // Pushed past its reach, the stick comes along, so turning back is quick.
       if (d > REACH) { cx = x - (x - cx) * REACH / d; cy = y - (y - cy) * REACH / d; }
       held.stick = ways(x - cx, y - cy, 11);
-      place(base, cx, cy);
-      place(knob, x, y);
+      if (held.stick && !$("steer").hidden) { $("steer").hidden = true; setting("steered", "yes"); }
     };
     const begin = (e) => {                   // the newest finger has the stick
-      const box = zone.getBoundingClientRect();
       finger = e.pointerId;
-      cx = e.clientX - box.left;
-      cy = e.clientY - box.top;
+      cx = e.clientX;
+      cy = e.clientY;
       try { zone.setPointerCapture(finger); } catch {}
       move(e);
     };
@@ -198,7 +198,6 @@ const App = (() => {
     const drop = () => {
       finger = null;
       held.stick = 0;
-      for (const p of [base, knob]) p.style.left = p.style.top = "";
     };
     for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(end, (e) => { if (e.pointerId === finger) drop(); });
     controls.push({ zone, count: () => (finger === null ? 0 : 1), keep: (n) => { if (!n) drop(); } });

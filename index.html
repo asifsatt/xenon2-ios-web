@@ -38,22 +38,20 @@ small{color:var(--mute);font-size:13.5px;line-height:1.5;display:block}a{color:v
 
 #game{position:fixed;inset:0;background:#000;display:grid;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;
 padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-grid-template:"view view" auto "stick fire" minmax(0,1fr) / 1fr 1fr}
+grid-template:"view" auto "fire" minmax(0,1fr) / 1fr}
 #view{grid-area:view;position:relative;display:grid;place-items:center}
 canvas{display:block;width:100%;height:auto;background:#000}
-#stick,#fire{position:relative;touch-action:none;background:var(--sea)}#stick{grid-area:stick}#fire{grid-area:fire}
-#base,#knob{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
-#base{width:132px;height:132px;left:50%;top:50%;background:#0d3a40;box-shadow:inset 0 0 0 2px #1f5a61}
-#knob{width:58px;height:58px;left:50%;top:50%;background:var(--bone);box-shadow:0 4px 0 #a99f8b}
+#stick,#fire{touch-action:none}#fire{position:relative;grid-area:fire;background:var(--sea)}
+#stick{position:absolute;inset:0 50% 0 0;z-index:1}
+#stick span{position:absolute;left:50%;top:72%;transform:translate(-50%,-50%);width:120px;text-align:center;font-size:14px;line-height:1.4;color:var(--mute);pointer-events:none}
 .pad{position:absolute;border-radius:50%;padding:0;touch-action:none;font-size:24px;box-shadow:0 5px 0 #0008}
 .pad.on{transform:translateY(4px);box-shadow:0 1px 0 #0008}
-#a{width:128px;height:128px;right:calc(50% - 64px);top:calc(50% - 72px);background:var(--coral);color:#2a0a06}
+#a{width:128px;height:128px;right:calc(25% - 64px);top:calc(50% - 72px);background:var(--coral);color:#2a0a06}
 #pause{position:absolute;right:12px;bottom:12px;min-height:44px;padding:8px 16px;font-size:14px;background:#124046}
 @media(orientation:landscape){
- #game{grid-template:"stick view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
+ #game{grid-template:". view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
  canvas{height:var(--h,100vh);width:auto;max-width:calc(100vw - 256px);object-fit:contain}
- #stick,#fire{background:#000}#a{right:calc(50% - 54px);top:calc(50% - 54px);width:108px;height:108px}
- #base{width:112px;height:112px}#knob{width:52px;height:52px}
+ #fire{background:#000}#stick span{left:calc(env(safe-area-inset-left) + 8px);top:50%;transform:translateY(-50%);width:108px}#a{right:calc(50% - 54px);top:calc(50% - 54px);width:108px;height:108px}
  #menu div{width:min(520px,100%);grid-template-columns:1fr 1fr}#menu h2,#menu pre,#resume,#copy{grid-column:1/-1}
  #setup{grid-template:auto / 1fr 1.2fr}#poster{min-height:100vh}#files{align-self:center}}
 #game.keys{grid-template:"view" minmax(0,1fr) / 1fr}#game.keys #stick,#game.keys .pad{display:none}
@@ -105,7 +103,7 @@ canvas{display:block;width:100%;height:auto;background:#000}
 
 <div id="game" hidden>
   <div id="view"><canvas id="screen" width="320" height="256" aria-label="The game"></canvas></div>
-  <div id="stick"><i id="base"></i><i id="knob"></i></div>
+  <div id="stick"><span id="steer">Slide your thumb on this side to steer</span></div>
   <div id="fire"><button class="pad" id="a" >Fire</button><button id="pause">Pause</button></div>
 </div>
 
@@ -645,23 +643,23 @@ const App = (() => {
     for (const type of ["blur", "pagehide", "orientationchange"]) addEventListener(type, letGo);
   }
   function stick() {
-    const zone = $("stick"), base = $("base"), knob = $("knob"), REACH = 46;
+    // The left half of the screen, picture included. Nothing shows: the ship
+    // steers from wherever the finger lands.
+    const zone = $("stick"), REACH = 46;
     let finger = null, cx = 0, cy = 0;
-    const place = (e, x, y) => { e.style.left = x + "px"; e.style.top = y + "px"; };
+    $("steer").hidden = setting("steered") === "yes";
     const move = (e) => {
-      const box = zone.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+      const x = e.clientX, y = e.clientY;
       const d = Math.hypot(x - cx, y - cy);
       // Pushed past its reach, the stick comes along, so turning back is quick.
       if (d > REACH) { cx = x - (x - cx) * REACH / d; cy = y - (y - cy) * REACH / d; }
       held.stick = ways(x - cx, y - cy, 11);
-      place(base, cx, cy);
-      place(knob, x, y);
+      if (held.stick && !$("steer").hidden) { $("steer").hidden = true; setting("steered", "yes"); }
     };
     const begin = (e) => {                   // the newest finger has the stick
-      const box = zone.getBoundingClientRect();
       finger = e.pointerId;
-      cx = e.clientX - box.left;
-      cy = e.clientY - box.top;
+      cx = e.clientX;
+      cy = e.clientY;
       try { zone.setPointerCapture(finger); } catch {}
       move(e);
     };
@@ -673,7 +671,6 @@ const App = (() => {
     const drop = () => {
       finger = null;
       held.stick = 0;
-      for (const p of [base, knob]) p.style.left = p.style.top = "";
     };
     for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(end, (e) => { if (e.pointerId === finger) drop(); });
     controls.push({ zone, count: () => (finger === null ? 0 : 1), keep: (n) => { if (!n) drop(); } });

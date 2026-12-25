@@ -103,6 +103,11 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   check("let go when the page is put away, and back with the finger still down", blurred === "0,0" && await held() === "8,0", `${blurred} ${await held()}`);
   await send("touchEnd", []);
   check("then nothing is held", await held() === "0,0");
+  check("the steering hint goes once used", !(await page.isVisible("#steer")));
+  const top = { x: 60, y: 60, id: 5 };
+  await send("touchStart", [top]); await send("touchMove", [{ ...top, y: 100 }]);
+  check("steering over the picture", await held() === "2,0", await held());
+  await send("touchEnd", []);
 
   const log = await page.evaluate(() => App.log.join(""));
   check("the overlay loads through the hook", /loaded Level3 \(64 bytes\) at \$088A4C/.test(log));
@@ -136,8 +141,9 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
 
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(300);
-  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), F = await page.locator("#a").boundingBox();
-  check("landscape: the picture between the controls", box.height <= 390 && box.x >= L.x + L.width - 1 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844, JSON.stringify({ box, F }));
+  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), O = await page.locator("#fire").boundingBox(), F = await page.locator("#a").boundingBox();
+  check("landscape: the left half steers", L.x === 0 && L.y === 0 && L.width === 422 && L.height === 390 && O.x >= box.x + box.width - 1, JSON.stringify(L));
+  check("landscape: the picture beside fire", box.height <= 390 && box.x >= 100 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844, JSON.stringify({ box, F }));
   await page.screenshot({ path: path.join(shots, "landscape.png") });
   check("no script errors", !errors.length, errors.join("; "));
   await browser.close();
