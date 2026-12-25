@@ -258,12 +258,14 @@ const App = (() => {
     $("menuText").hidden = !text;
     $("menuText").textContent = text || "";
     $("resume").hidden = !!text;
+    $("copy").hidden = !text;
+    $("copy").textContent = "Copy report";
     $("menu").hidden = false;
   }
   function crash(e) {
     core = null;
     ++Music.turn;
-    menu("The game stopped", `${e.message}\n\n${app.log.slice(-60).join("").slice(-3000)}`);
+    menu("The game stopped", `${e?.message || e}\nframe ${app.frames}; ${navigator.userAgent}\n\n${app.log.slice(-60).join("").slice(-3000)}`);
   }
 
   async function start() {
@@ -272,7 +274,7 @@ const App = (() => {
     app.running = false;
     app.frames = 0;
     app.log.length = 0;
-    const module = await createCore({ host: {
+    const host = {
       log: (line) => { app.log.push(line); if (app.log.length > 2000) app.log.splice(0, 1000); },
       readFile: (name) => game.get(name.toLowerCase()) || null,
       readSave: (name) => {
@@ -281,9 +283,13 @@ const App = (() => {
       },
       writeSave: (name, bytes) => setting(name, btoa(String.fromCharCode(...bytes))) === true,
       music: (track) => { Music.play(track); },
-    } });
-    core = module;
+    };
+    $("play").textContent = "Starting…";
     try {
+      core = await createCore({ host }).catch((e) => {
+        app.log.push(`no WebAssembly (${e.message}): using JavaScript\n`);
+        return createCoreJs({ host });
+      });
       core.HEAPU8.set(Files.relocate(game.get("x2")), core._web_memory());
       core._web_start();
       $("setup").hidden = true;
@@ -294,6 +300,7 @@ const App = (() => {
     } catch (e) {
       crash(e);
     }
+    $("play").textContent = "Play";
   }
 
   // ---- choosing files --------------------------------------------------------------------
@@ -301,7 +308,7 @@ const App = (() => {
   function show() {
     if (game) $("gameState").textContent = `Ready: ${game.size} files`;
     if (music) $("musicState").textContent = music.piece ? "Ready: the add-on’s piece" : `Ready: ${music.tracks.length} disc tracks`;
-    $("play").disabled = !game;
+    $("play").classList.toggle("wait", !game);
   }
   async function pick(input, state) {
     const files = [...input.files];
@@ -335,7 +342,16 @@ const App = (() => {
   // ---- wiring ---------------------------------------------------------------------------
   $("gameFile").onchange = (e) => pick(e.target, "gameState");
   $("musicFile").onchange = (e) => pick(e.target, "musicState");
-  $("play").onclick = () => { Sound.unlock(); start(); };
+  $("play").onclick = () => {
+    if (!game) return problem("Choose the game file first: Xenon2_v1.7_CDTV.lha.");
+    problem();
+    Sound.unlock();
+    start();
+  };
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("menuText").textContent); $("copy").textContent = "Copied"; }
+    catch { getSelection().selectAllChildren($("menuText")); }
+  };
   $("pause").onclick = () => menu("Paused");
   $("resume").onclick = () => { Sound.unlock(); run(); };
   $("restart").onclick = () => { Sound.unlock(); start(); };

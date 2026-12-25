@@ -17,7 +17,7 @@ body{color:var(--bone);font:500 16px/1.5 "Chakra Petch",ui-rounded,system-ui,san
 button,label.pick{font:inherit;font-weight:700;color:inherit;border:0;border-radius:12px;min-height:48px;padding:11px 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation;text-align:center}
 button:focus-visible,label.pick:focus-within{outline:3px solid var(--bone);outline-offset:3px}
 .main,label.main{background:var(--coral);color:#2a0a06}.plain{background:#124046}
-button:disabled{opacity:.45;cursor:default}
+#play.wait{opacity:.6}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 
 #setup{min-height:100%;display:grid;grid-template-rows:minmax(230px,42vh) auto}
@@ -90,7 +90,7 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
     <div class="row"><div><b>Music (optional)</b><span id="musicState">Your CDTV disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
       <label class="pick plain">Choose<input type="file" id="musicFile" multiple></label></div>
     <p id="problem" role="alert" hidden></p>
-    <button id="play" class="main" disabled>Play</button>
+    <button id="play" class="main wait">Play</button>
     <small>Runs the original 68000 code on <a href="https://github.com/Team-Resurgent/RXDK-Xenon2">RXDK-Xenon2</a>’s Amiga runtime (GPLv3; <a href="https://github.com/asifsatt/xenon2-ios-web">this page’s source</a>). A controller or keyboard also works: arrows to move, Z or Space to fire, X for the second button.</small>
   </section>
 </main>
@@ -104,6 +104,7 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
 <div id="menu" hidden><div>
   <h2 id="menuTitle">Paused</h2>
   <pre id="menuText" hidden></pre>
+  <button id="copy" class="main" hidden>Copy report</button>
   <button id="resume" class="main">Resume</button>
   <button id="sound" class="plain">Sound: on</button>
   <button id="auto" class="plain">Auto-fire: off</button>
@@ -112,6 +113,7 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
 </div></div>
 
 <script src="core.js"></script>
+<script src="core-js.js"></script>
 <script src="files.js"></script>
 <script src="app.js"></script>
 </body>

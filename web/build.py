@@ -59,15 +59,17 @@ def main() -> int:
     if "--generate" in sys.argv:         # the tables alone, for web/tests
         return 0
     sources = [WEB / "src/interp.cpp", WEB / "src/main.cpp"] + [ROOT / f"src/runtime/{n}.cpp" for n in RUNTIME]
-    subprocess.run(["emcc", "-std=c++20", "-O2", "-fno-strict-aliasing", "-Wall", "-Wno-parentheses", "-Wno-unused-function",
-                    "-Wno-c++11-narrowing",
-                    f"-I{ROOT / 'src'}", f"-I{WEB / 'src'}", f"-I{OUT}", *map(str, sources), "-o", str(OUT / "core.js"),
-                    "-sMODULARIZE", "-sEXPORT_NAME=createCore", "-sSINGLE_FILE", "-sENVIRONMENT=web,node", "-sFILESYSTEM=0",
-                    "-sALLOW_MEMORY_GROWTH", f"-sEXPORTED_FUNCTIONS={','.join(EXPORTS)}",
-                    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16"], check=True)
+    common = ["emcc", "-std=c++20", "-O2", "-fno-strict-aliasing", "-Wall", "-Wno-parentheses", "-Wno-unused-function",
+              "-Wno-c++11-narrowing", f"-I{ROOT / 'src'}", f"-I{WEB / 'src'}", f"-I{OUT}", *map(str, sources),
+              "-sMODULARIZE", "-sSINGLE_FILE", "-sENVIRONMENT=web,node", "-sFILESYSTEM=0",
+              f"-sEXPORTED_FUNCTIONS={','.join(EXPORTS)}", "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16"]
+    subprocess.run(common + ["-o", str(OUT / "core.js"), "-sEXPORT_NAME=createCore", "-sALLOW_MEMORY_GROWTH"], check=True)
+    # The same as plain JavaScript, where WebAssembly is refused (Lockdown Mode, some apps' viewers).
+    subprocess.run(common + ["-o", str(OUT / "core-js.js"), "-sEXPORT_NAME=createCoreJs", "-sWASM=0",
+                             "-sINITIAL_MEMORY=64MB"], check=True)
     # One page: its scripts inlined, so a single file is the whole player.
     page = (WEB / "index.html").read_text()
-    for name, path in (("core.js", OUT / "core.js"), ("files.js", WEB / "js/files.js"), ("app.js", WEB / "js/app.js")):
+    for name, path in (("core.js", OUT / "core.js"), ("core-js.js", OUT / "core-js.js"), ("files.js", WEB / "js/files.js"), ("app.js", WEB / "js/app.js")):
         tag = f'<script src="{name}"></script>'
         if tag not in page:
             sys.exit(f"build: index.html has no {tag}")
