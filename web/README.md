@@ -15,6 +15,10 @@ code or data. The player picks their own files, which stay in their browser.
    keyboard (arrows, Z or Space, X for the second button, Escape) works too.
    Infinite lives are on unless turned off in the Pause menu.
 
+The game draws 320 x 200 pixels. "Graphics: HD" (the default) shows them at four
+times that size with edges smoothed by xBR (`src/upscale.cpp`); "original" shows
+the pixels as they are.
+
 The page keeps the files in the browser, so the next visit opens on Start. A
 floppy version then goes straight to its first level.
 

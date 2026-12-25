@@ -142,8 +142,8 @@ const App = (() => {
   function joystick() {
     let bits = held.stick | held.a | held.keys | gamepad();
     // From Start into the game: fire through the credits and the menu (one
-    // player), until the level loads or the player takes over.
-    if (bits) launching = false;
+    // player), until the level begins or the player takes over.
+    if (bits || (launching !== true && app.frames > launching)) launching = false;
     if (launching) return app.frames % 50 < 8 ? FIRE : 0;
     if (bits & (UP | DOWN)) if ((bits & (UP | DOWN)) === (UP | DOWN)) bits &= ~(UP | DOWN);
     if ((bits & (LEFT | RIGHT)) === (LEFT | RIGHT)) bits &= ~(LEFT | RIGHT);
@@ -206,18 +206,34 @@ const App = (() => {
 
   // ---- the screen ------------------------------------------------------------------
   const canvas = $("screen"), paint = canvas.getContext("2d", { alpha: false });
-  let rows = 0;
+  let rows = 0, scale = 0;
+  // HD: the picture at 4 times its size with its edges smoothed. A device too
+  // slow for that gets 2, then the picture as it is.
+  let hd = setting("graphics") !== "original", most = 4, spent = 0, drawn = 0;
   function draw() {
     // The rows the game's display uses (at least 200), so the picture fills the
     // screen; the 256 of a PAL screen are 4:3.
     const top = core._web_top(), bottom = core._web_bottom();
     const want = Math.min(256, Math.max(200, bottom - top)), from = Math.max(0, Math.min(256 - want, Math.round((top + bottom - want) / 2)));
-    if (want !== rows) {
-      rows = canvas.height = want;
+    const k = hd ? most : 1;
+    if (want !== rows || k !== scale) {
+      rows = want;
+      scale = k;
+      canvas.width = 320 * k;
+      canvas.height = want * k;
+      canvas.style.imageRendering = k > 1 ? "auto" : "pixelated";
       canvas.style.aspectRatio = `${4 * 256} / ${3 * want}`;
     }
-    const at = core._web_screen() + from * 320 * 4;
-    paint.putImageData(new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer, at, 320 * want * 4), 320, want), 0, 0);
+    const began = performance.now();
+    let at = core._web_screen() + from * 320 * 4;
+    if (k > 1) at = core._web_upscale(at, want, k);
+    paint.putImageData(new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer, at, 320 * want * k * k * 4), 320 * k, want * k), 0, 0);
+    spent += performance.now() - began;
+    if (++drawn === 100) {
+      app.drawing = spent / drawn;
+      if (k > 1 && app.drawing > 10) most = k / 2;
+      spent = drawn = 0;
+    }
   }
   const size = () => {
     const css = getComputedStyle($("game"));
@@ -289,7 +305,7 @@ const App = (() => {
       log: (line) => { app.log.push(line); if (app.log.length > 2000) app.log.splice(0, 1000); },
       readFile: (name) => game.get(name.toLowerCase()) || null,
       disk: (n) => {
-        if (n === 2) launching = false;       // the levels are on it
+        if (n === 2 && launching === true) launching = app.frames + 400;     // a level is on it; "Get ready" waits for fire too
         return game.get(`disk.${n}`) || null;
       },
       readSave: (name) => {
@@ -392,10 +408,12 @@ const App = (() => {
   const labels = () => {
     $("sound").textContent = `Sound: ${Sound.on ? "on" : "off"}`;
     $("lives").textContent = `Infinite lives: ${endless ? "on" : "off"}`;
+    $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
+  $("graphics").onclick = () => { hd = !hd; most = 4; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();

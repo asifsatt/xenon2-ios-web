@@ -43,16 +43,17 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   check("50 frames a second", Math.abs(rate - 50) < 1.5, rate.toFixed(1));
 
   const pixels = () => page.evaluate(() => {
-    const c = document.getElementById("screen"), d = c.getContext("2d").getImageData(0, 0, 320, c.height).data;
-    const at = (x, y) => "#" + [0, 1, 2].map((i) => d[(y * 320 + x) * 4 + i].toString(16).padStart(2, "0")).join("");
+    const c = document.getElementById("screen"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, k = c.width / 320;
+    const at = (x, y) => "#" + [0, 1, 2].map((i) => d[((y * k + (k >> 1)) * c.width + x * k + (k >> 1)) * 4 + i].toString(16).padStart(2, "0")).join("");
     let sx = 0, sy = 0, n = 0;
-    for (let y = 0; y < c.height; ++y) for (let x = 0; x < 320; ++x) if (at(x, y) === "#ffff00") { sx += x; sy += y; ++n; }
-    return { blit1: at(40, 60), blit2: at(170, 100), both: at(111, 80), sky: at(5, 5), low: at(5, 200), sprite: [sx / n, sy / n, n], rows: c.height };
+    for (let y = 0; y < c.height / k; ++y) for (let x = 0; x < 320; ++x) if (at(x, y) === "#ffff00") { sx += x; sy += y; ++n; }
+    return { blit1: at(40, 60), blit2: at(170, 100), both: at(111, 80), sky: at(5, 5), low: at(5, 200), sprite: [sx / n, sy / n, n], rows: c.height / k, k };
   });
   const before = await pixels();
   check("the blitter and bitplanes", before.blit1 === "#ff6644" && before.blit2 === "#22aa99", JSON.stringify(before));
   check("the copper changes colour down the screen", before.sky === "#001133" && before.low === "#441100");
-  check("the sprite", before.sprite[2] === 256);
+  check("the sprite", before.sprite[2] >= 240 && before.sprite[2] <= 256, before.sprite[2]);     // its corners are smoothed
+  check("HD: 4 times the size", before.k === 4);
   await page.screenshot({ path: path.join(shots, "portrait.png") });
 
   // Touch: the stick pushed right and down, then fire.
