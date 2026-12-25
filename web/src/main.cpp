@@ -78,6 +78,53 @@ void endless_lives() {
     }
 }
 
+// No damage: where a hit takes from the shield (st redraw; sub.w d0,shield;
+// bhi.s *+6; bsr.w dies) the sub becomes an rts. Being crushed by the scenery
+// still ends the life: the game holds the ship where it is until it does.
+bool shielded;
+u32 hit_at;                              // the sub.w (0: not found yet)
+constexpr int kFullShield = 39;
+
+bool takes_shield(u32 at, u32 first) {
+    return rw(at) == first && rw(at - 4) == 0x50F8 && rl(at + 4) == 0x62046100;
+}
+void no_damage() {
+    if (hit_at && !takes_shield(hit_at, 0x4E75)) hit_at = 0;
+    if (!shielded) {
+        if (hit_at) ww(hit_at, 0x9178);
+        hit_at = 0;
+        return;
+    }
+    if (hit_at) return;
+    for (u32 at = 0x400; at + 8 < 0x80000; at += 2) {
+        if (MEM[at] != 0x91 || MEM[at + 1] != 0x78 || !takes_shield(at, 0x9178)) continue;
+        hit_at = at;
+        ww(at, 0x4E75);
+        ww(rw(at + 2), kFullShield);
+        platform_log("no damage: on, at $%06X\n", at);
+        return;
+    }
+}
+
+// A ship that can't be shot out of a dead end has to be able to leave it, so
+// pulling back scrolls back a screen's height or so rather than the game's 16
+// lines. Known by: add.w back,d3; cmp.w limit,d3; bgt.s *+6; move.w d3,limit.
+constexpr int kBack = 16, kFarBack = 224;
+u32 back_code;
+
+bool scrolls_back(u32 at) {
+    return rw(at) == 0xD678 && rw(at + 4) == 0xB678 && rl(at + 8) == 0x6E0431C3 && rw(at + 6) == rw(at + 12);
+}
+void back_out() {
+    if (!back_code || !scrolls_back(back_code)) {
+        back_code = 0;
+        for (u32 at = 0x400; at + 16 < 0x80000 && !back_code; at += 2) if (MEM[at] == 0xD6 && MEM[at + 1] == 0x78 && scrolls_back(at)) back_code = at;
+        if (!back_code) return;
+    }
+    const u32 back = rw(back_code + 2);
+    if (rw(back) == (shielded ? kBack : kFarBack)) ww(back, shielded ? kFarBack : kBack);
+}
+
 // Ship speed: the game counts the speed-ups bought (0 to 2). A ship has at
 // least `speedups` of them. The counter is known by the code that uses it:
 // tst.w n; bne *+4; asr.w #1,d0; cmpi.w #2,n.
@@ -189,9 +236,10 @@ void web_start_slave(int custom1, int custom2) {
 }
 void web_rate(int hz) { paula_rate(hz); }
 void web_endless_lives(int on) { endless = on; look = 0; }
+void web_no_damage(int on) { shielded = on; look = 0; }
 void web_ship_speed(int n) { speedups = n; look = 0; }
 void web_frame() {
-    if (look-- <= 0) endless_lives(), ship_speed(), look = 25;
+    if (look-- <= 0) endless_lives(), no_damage(), back_out(), ship_speed(), look = 25;
     cpu_frame();
 }
 u32 *web_screen() { return picture; }

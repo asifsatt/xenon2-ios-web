@@ -49,7 +49,7 @@ canvas{display:block;width:100%;height:auto;background:#000}
  #game{grid-template:". view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
  canvas{height:var(--h,100vh);width:auto;max-width:calc(100vw - 256px);object-fit:contain}
  #fire{background:#000}#stick span{left:calc(env(safe-area-inset-left) + 8px);top:50%;transform:translateY(-50%);width:108px}#a{right:calc(50% - 54px);top:calc(50% - 54px);width:108px;height:108px}
- #menu div{width:min(520px,100%);grid-template-columns:1fr 1fr}#menu h2,#menu pre,#resume,#copy{grid-column:1/-1}
+ #menu div{width:min(660px,100%);grid-template-columns:repeat(3,1fr)}#menu button{padding:11px 8px}#menu h2,#menu pre,#resume,#copy{grid-column:1/-1}
  #setup{grid-template:auto / 1fr 1.2fr}#poster{min-height:100vh}#files{align-self:center}}
 #game.keys{grid-template:"view" minmax(0,1fr) / 1fr}#game.keys #stick,#game.keys .pad{display:none}
 #game.keys #fire{position:absolute;right:0;bottom:0;width:110px;height:64px;background:none;grid-area:auto}
@@ -111,6 +111,7 @@ canvas{display:block;width:100%;height:auto;background:#000}
   <button id="resume" class="main">Resume</button>
   <button id="sound" class="plain">Sound: on</button>
   <button id="lives" class="plain">Infinite lives: on</button>
+  <button id="shield" class="plain">Invincible: on</button>
   <button id="ship" class="plain">Ship: fast</button>
   <button id="graphics" class="plain">Graphics: HD</button>
   <button id="auto" class="plain">Auto-fire: off</button>

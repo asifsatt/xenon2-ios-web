@@ -121,7 +121,7 @@ const App = (() => {
   const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 16, FIRE2 = 32;
   const held = { stick: 0, a: 0, keys: 0 };
   let flick = 0;
-  let auto = setting("auto") === "on", endless = setting("lives") !== "off", ship = +(setting("ship") ?? 1), launching = false;
+  let auto = setting("auto") === "on", endless = setting("lives") !== "off", ship = +(setting("ship") ?? 1), shield = setting("shield") !== "off", launching = false;
   const KEYS = { ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT, KeyZ: FIRE, Space: FIRE, KeyX: FIRE2 };
   // Eight ways from a direction, or none inside the dead zone.
   function ways(x, y, dead) {
@@ -379,6 +379,7 @@ const App = (() => {
       }
       core._web_endless_lives(endless ? 1 : 0);
       core._web_ship_speed(ship);
+      core._web_no_damage(shield ? 1 : 0);
       $("speed").hidden = !game.has("slave");      // the CDTV version is PAL
       $("setup").hidden = true;
       $("game").hidden = false;
@@ -455,12 +456,14 @@ const App = (() => {
   const labels = () => {
     $("sound").textContent = `Sound: ${Sound.on ? "on" : "off"}`;
     $("lives").textContent = `Infinite lives: ${endless ? "on" : "off"}`;
+    $("shield").textContent = `Invincible: ${shield ? "on" : "off"}`;
     $("ship").textContent = `Ship: ${["normal", "fast", "fastest"][ship]}`;
     $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
+  $("shield").onclick = () => { shield = !shield; core?._web_no_damage(shield ? 1 : 0); setting("shield", shield ? "on" : "off"); labels(); };
   $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
   $("graphics").onclick = () => { hd = !hd; most = MOST; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
