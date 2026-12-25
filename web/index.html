@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Xenon 2 player</title>
-<meta name="claude:search" content="A touch-screen player for Xenon 2 Megablast, the vertical scrolling shoot 'em up, built for Safari on iPhone and iPad. A person picks their own copy of the CDTV game files, then plays with an on-screen stick and two fire buttons, a controller or a keyboard. Deep sea-green poster with a coral alien shoreline and a small white ship. Also known as: Amiga shooter, retro shmup, WHDLoad game in the browser.">
+<meta name="claude:search" content="A touch-screen player for Xenon 2 Megablast, the vertical scrolling shoot 'em up, built for Safari on iPhone and iPad. A person picks their own copy of the game files, then plays with an on-screen stick and two fire buttons, a controller or a keyboard. Deep sea-green poster with a coral alien shoreline and a small white ship. Also known as: Amiga shooter, retro shmup, WHDLoad game in the browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#06262b">
 <!-- install -->
@@ -50,8 +50,9 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
 @media(orientation:landscape){
  #game{grid-template:"stick view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
  canvas{height:var(--h,100vh);width:auto;max-width:calc(100vw - 256px);object-fit:contain}
- #stick,#fire{background:#000}#a{right:calc(50% - 40px);top:calc(50% - 40px);width:92px;height:92px}
- #b{right:calc(50% + 6px);top:calc(50% - 116px)}
+ #stick,#fire{background:#000}#a{right:calc(50% - 46px);top:calc(50% - 40px);width:92px;height:92px}
+ #b{right:calc(50% - 32px);top:calc(50% - 124px);width:64px;height:64px}#base{width:112px;height:112px}#knob{width:52px;height:52px}
+ #menu div{width:min(520px,100%);grid-template-columns:1fr 1fr}#menu h2,#menu pre,#resume,#copy{grid-column:1/-1}
  #setup{grid-template:auto / 1fr 1.2fr}#poster{min-height:100vh}#files{align-self:center}}
 #game.keys{grid-template:"view" minmax(0,1fr) / 1fr}#game.keys #stick,#game.keys .pad{display:none}
 #game.keys #fire{position:absolute;right:0;bottom:0;width:110px;height:64px;background:none;grid-area:auto}
@@ -84,10 +85,10 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
     <h1>Xenon 2</h1>
   </div>
   <section id="files">
-    <p>Add your own copy of the CDTV version once. It stays on this device and is never uploaded.</p>
-    <div class="row"><div><b>Game</b><span id="gameState">Xenon2_v1.7_CDTV.lha, the WHDLoad install</span></div>
+    <p>Add your own copy of the game once. It stays on this device and is never uploaded.</p>
+    <div class="row"><div><b>Game</b><span id="gameState">A WHDLoad install (.lha): the CDTV version or a floppy one</span></div>
       <label class="pick main" id="gamePick">Choose<input type="file" id="gameFile" multiple></label></div>
-    <div class="row"><div><b>Music (optional)</b><span id="musicState">Your CDTV disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
+    <div class="row"><div><b>Music (optional)</b><span id="musicState">For the CDTV version: your disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
       <label class="pick plain">Choose<input type="file" id="musicFile" multiple></label></div>
     <p id="problem" role="alert" hidden></p>
     <button id="play" class="main wait">Play</button>
@@ -108,6 +109,7 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
   <button id="resume" class="main">Resume</button>
   <button id="sound" class="plain">Sound: on</button>
   <button id="auto" class="plain">Auto-fire: off</button>
+  <button id="speed" class="plain" hidden>Speed: 50 Hz</button>
   <button id="restart" class="plain">Restart game</button>
   <button id="quit" class="plain">Change files</button>
 </div></div>

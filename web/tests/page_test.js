@@ -106,8 +106,8 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
 
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(300);
-  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), F = await page.locator("#a").boundingBox();
-  check("landscape: the picture between the controls", box.height <= 390 && box.x >= L.x + L.width - 1 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844, JSON.stringify({ box, F }));
+  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), F = await page.locator("#a").boundingBox(), B = await page.locator("#b").boundingBox();
+  check("landscape: the picture between the controls", box.height <= 390 && box.x >= L.x + L.width - 1 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844 && B.x >= box.x + box.width - 1, JSON.stringify({ box, F }));
   await page.screenshot({ path: path.join(shots, "landscape.png") });
   check("no script errors", !errors.length, errors.join("; "));
   await browser.close();

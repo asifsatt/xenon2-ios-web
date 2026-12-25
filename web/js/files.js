@@ -160,18 +160,19 @@ const Files = (() => {
 
   // ---- X2, relocated at $400 as WHDLoad's resload_Relocate does ------------------
   const LOAD = 0x400, MEMORY = 0x100000;
-  function relocate(exe) {
+  // The program at `load`, in a 1 MB memory: X2, or a floppy version's slave.
+  function relocate(exe, load = LOAD) {
     let at = 0;
-    const next = () => { if (at + 4 > exe.length) throw new Error("X2 is cut short."); at += 4; return be32(exe, at - 4); };
-    if (next() !== 0x3f3) throw new Error("X2 is not the CDTV game's program file.");
+    const next = () => { if (at + 4 > exe.length) throw new Error("The game's program file is cut short."); at += 4; return be32(exe, at - 4); };
+    if (next() !== 0x3f3) throw new Error("The game's program file is damaged.");
     for (let n; (n = next()); ) at += 4 * n;
     next();
     const first = next(), last = next(), hunks = [];
-    let base = LOAD;
+    let base = load;
     for (let i = first; i <= last; ++i) {
       hunks.push(base);
       base = (base + (next() & 0x3fffffff) * 4 + 7) & ~7;
-      if (base > MEMORY) throw new Error("X2 does not fit in memory.");
+      if (base > MEMORY) throw new Error("The game's program does not fit in memory.");
     }
     const memory = new Uint8Array(MEMORY);
     for (let index = 0; at < exe.length && index < hunks.length; ) {
@@ -197,7 +198,7 @@ const Files = (() => {
       } else if (kind === 0x3f2) {
         ++index;
       } else {
-        throw new Error("X2 has a part this page doesn't know.");
+        throw new Error("The game's program has a part this page doesn't know.");
       }
     }
     return memory;
@@ -257,6 +258,18 @@ const Files = (() => {
   const GAME = /^(x|x2|intro|piccode|level[1-5]|picdata[1-9bc]|sounds\d\d|speech\d\d)$/i;
   const NEEDED = ["x2", "intro", "piccode", "level1", "level2", "level3", "level4", "level5"];
 
+  // A floppy version's WHDLoad install: its slave and disk images, from
+  // [name, read] pairs of one folder.
+  function floppy(entries) {
+    const slave = entries.find(([n]) => /\.slave$/i.test(n)), game = new Map();
+    if (!slave) return null;
+    for (const [n, read] of entries) if (/^disk\.\d$/i.test(n)) game.set(n.toLowerCase(), read);
+    if (!game.has("disk.1") || !game.has("disk.2")) return null;
+    game.set("slave", slave[1]);
+    game.set("ntsc", () => (/ntsc/i.test(slave[0]) ? new Uint8Array(1) : null));
+    return game;
+  }
+
   // From picked File objects: {game: Map of lower-case name to bytes, or null;
   // music: what to keep for the music, or null}.
   async function sort(picked) {
@@ -274,10 +287,17 @@ const Files = (() => {
           game.set(base(e.path).toLowerCase(), e.read());
       }
       const btb = inside.find((e) => /(^|\/)btb\.8svx$/i.test(e.path));
+      if (!x2) {
+        const slave = inside.find((e) => /\.slave$/i.test(e.path)), folder = slave && slave.path.slice(0, -base(slave.path).length);
+        const disks = slave && floppy(inside.filter((e) => e.path === folder + base(e.path)).map((e) => [base(e.path), () => e.read()]));
+        if (disks) for (const [n, read] of disks) game.set(n, read());
+      }
       if (btb) music = { piece: new Blob([btb.read()]) };
-      if (!x2 && !btb) throw new Error(`${f.name} has neither the CDTV game nor the music add-on in it.`);
+      if (!x2 && !btb && !game.has("slave")) throw new Error(`${f.name} isn’t a WHDLoad install of Xenon 2, or its music add-on.`);
     }
     for (const f of loose) if (GAME.test(f.name)) game.set(f.name.toLowerCase(), await bytes(f));
+    const disks = floppy(loose.map((f) => [f.name, () => bytes(f)]));
+    if (disks) for (const [n, read] of disks) game.set(n, await read());
     const svx = loose.find((f) => /\.8svx$/i.test(f.name)), cue = loose.find((f) => /\.cue$/i.test(f.name));
     if (svx) music = { piece: svx };
     if (cue) {
@@ -292,12 +312,14 @@ const Files = (() => {
       if (!tracks.length) throw new Error("The .cue has no music tracks in it.");
       music = { tracks, files };
     }
-    if (game.size) {
+    if (game.has("slave")) {
+      relocate(game.get("slave"));           // checks it
+    } else if (game.size) {
       const missing = NEEDED.filter((n) => !game.has(n));
       if (missing.length) throw new Error(`Some of the game is missing: ${missing.join(", ")}. Pick the .lha itself, or every file in its data folder.`);
       relocate(game.get("x2"));              // checks it
     }
-    if (!game.size && !music) throw new Error("None of those are the game's files. Pick Xenon2_v1.7_CDTV.lha.");
+    if (!game.size && !music) throw new Error("None of those are the game's files. Pick the WHDLoad install of Xenon 2 (.lha).");
     return { game: game.size ? game : null, music };
   }
 

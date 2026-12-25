@@ -6,6 +6,8 @@
 // It runs a frame at a time (cpu_frame), as a browser needs: the runtime's
 // cpu_run never returns.
 #include "interp.h"
+#include "paula.h"
+#include "whdload.h"
 
 #include "runtime/chipset.h"
 #include "runtime/cpu.h"
@@ -529,7 +531,10 @@ bool patch() {
 
 // The chipset's time up to now, then the interrupt it asks for, if any.
 void events() {
-    while (R.cyc >= R.event) chipset_advance();
+    while (R.cyc >= R.event) {
+        chipset_advance();
+        if (g_whdload) paula_line();
+    }
     for (int guard = 0; guard < 8; ++guard) {
         const int level = chipset_irq_level();
         if (level <= int(R.sr_high >> 8 & 7)) return;
@@ -549,6 +554,11 @@ void events() {
 void cpu_step() {
     const u32 at = R.pc;
     if (at < kChipSize && patched[at >> 3] >> (at & 7) & 1 && patch()) return;
+    if (g_whdload && at >= kResload && at < kResloadEnd) {
+        whdload_call(at - kResload);
+        jump(pop32());
+        return;
+    }
     if (at == kNativeVblank) {
         // The WHDLoad slave's level 3 handler (the game chains to the vector
         // it found): acknowledge the vertical blank and return.
@@ -602,7 +612,7 @@ void cpu_reset(u32 pc, u32 stack) {
     R.pc = pc;
     stopped = false;
     std::memset(patched, 0, sizeof(patched));
-    for (const Patch &p : kPatches) patched[p.at >> 3] |= u8(1u << (p.at & 7));
+    if (!g_whdload) for (const Patch &p : kPatches) patched[p.at >> 3] |= u8(1u << (p.at & 7));
 }
 
 void cpu_set_overlay(const char *) {}     // the overlay's code runs from memory like the rest

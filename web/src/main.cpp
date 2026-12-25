@@ -3,6 +3,8 @@
 // speakers need it, and shows and plays what comes back. All on one thread,
 // so the audio locks have nothing to do.
 #include "interp.h"
+#include "paula.h"
+#include "whdload.h"
 
 #include "runtime/chipset.h"
 #include "runtime/cpu.h"
@@ -33,6 +35,12 @@ EM_JS(u8 *, host_read, (const char *name, int save, u32 *size), {
 EM_JS(int, host_write_save, (const char *name, const void *data, int bytes), {
     return Module.host.writeSave(UTF8ToString(name), HEAPU8.slice(data, data + bytes)) ? 1 : 0;
 });
+EM_JS(int, host_read_disk, (int disk, u32 offset, u32 bytes, u8 *to), {
+    const image = Module.host.disk(disk);
+    if (!image || offset + bytes > image.length) return 0;
+    HEAPU8.set(image.subarray(offset, offset + bytes), to);
+    return 1;
+});
 EM_JS(void, host_music, (int track), { Module.host.music(track); });
 
 namespace {
@@ -55,6 +63,8 @@ bool read(const char *name, bool save, std::vector<uint8_t> &out) {
 }
 
 } // namespace
+
+bool host_disk(int disk, u32 offset, u32 bytes, u8 *to) { return host_read_disk(disk, offset, bytes, to); }
 
 void platform_log(const char *format, ...) {
     char line[512];
@@ -79,6 +89,9 @@ void platform_fatal(const char *format, ...) {
 bool platform_read(const char *name, std::vector<uint8_t> &out) { return read(name, false, out); }
 bool platform_save_read(const char *name, std::vector<uint8_t> &out) { return read(name, true, out); }
 bool platform_save_write(const char *name, const void *data, size_t bytes) {
+    // runtime/highscores.cpp watches where the CDTV version keeps its table,
+    // which is something else here; a floppy version's slave saves by itself.
+    if (g_whdload && !std::strncmp(name, "highs", 6)) return false;
     return host_write_save(name, data, int(bytes));
 }
 
@@ -115,6 +128,16 @@ void web_start() {
     wl(0x6C, kNativeVblank);
     highscores_load();
 }
+// Or a floppy version: its WHDLoad slave, at web_slave() in MEM.
+u8 *web_slave() { return MEM + kSlave; }
+void web_start_slave(int custom1, int custom2) {
+    g_custom[0] = u32(custom1);
+    g_custom[1] = u32(custom2);
+    chipset_reset();
+    paula_reset();
+    whdload_start();
+}
+void web_rate(int hz) { paula_rate(hz); }
 void web_frame() { cpu_frame(); }
 u32 *web_screen() { return picture; }
 int web_top() { return picture_top; }
@@ -128,7 +151,9 @@ void web_joystick(int bits) {
 // The next frames of sound (up to 4800), interleaved 16-bit stereo at 48 kHz.
 s16 *web_mix(int frames) {
     static s16 out[4800 * 2];
-    sound_mix(out, frames > 4800 ? 4800 : frames);
+    if (frames > 4800) frames = 4800;
+    if (g_whdload) paula_mix(out, frames);
+    else sound_mix(out, frames);
     return out;
 }
 

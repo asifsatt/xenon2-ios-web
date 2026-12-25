@@ -221,7 +221,13 @@ const App = (() => {
   };
 
   // ---- running -----------------------------------------------------------------------
-  const FRAME = 1000 / 50;                  // PAL
+  let hz = 50, FRAME = 1000 / hz;           // PAL; an NTSC version was made for 60
+  function rate(value) {
+    hz = value;
+    FRAME = 1000 / hz;
+    core?._web_rate(hz);
+    $("speed").textContent = `Speed: ${hz} Hz`;
+  }
   let last = 0, owed = 0, next = 0;
   function tick(now) {
     if (!app.running) return;
@@ -277,6 +283,7 @@ const App = (() => {
     const host = {
       log: (line) => { app.log.push(line); if (app.log.length > 2000) app.log.splice(0, 1000); },
       readFile: (name) => game.get(name.toLowerCase()) || null,
+      disk: (n) => game.get(`disk.${n}`) || null,
       readSave: (name) => {
         const v = setting(name);
         return v ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : null;
@@ -290,8 +297,16 @@ const App = (() => {
         app.log.push(`no WebAssembly (${e.message}): using JavaScript\n`);
         return createCoreJs({ host });
       });
-      core.HEAPU8.set(Files.relocate(game.get("x2")), core._web_memory());
-      core._web_start();
+      if (game.has("slave")) {
+        core.HEAPU8.set(Files.relocate(game.get("slave"), 0).subarray(0, 0x10000), core._web_slave());
+        rate(+setting("hz") || (game.get("ntsc") ? 60 : 50));
+        core._web_start_slave(0, 0);
+      } else {
+        rate(50);
+        core.HEAPU8.set(Files.relocate(game.get("x2")), core._web_memory());
+        core._web_start();
+      }
+      $("speed").hidden = !game.has("slave");      // the CDTV version is PAL
       $("setup").hidden = true;
       $("game").hidden = false;
       size();
@@ -306,7 +321,7 @@ const App = (() => {
   // ---- choosing files --------------------------------------------------------------------
   const problem = (text) => { $("problem").hidden = !text; $("problem").textContent = text || ""; };
   function show() {
-    if (game) $("gameState").textContent = `Ready: ${game.size} files`;
+    if (game) $("gameState").textContent = game.has("slave") ? "Ready: the floppy version, with its own music" : `Ready: the CDTV version, ${game.size} files`;
     if (music) $("musicState").textContent = music.piece ? "Ready: the add-on’s piece" : `Ready: ${music.tracks.length} disc tracks`;
     $("play").classList.toggle("wait", !game);
   }
@@ -343,7 +358,7 @@ const App = (() => {
   $("gameFile").onchange = (e) => pick(e.target, "gameState");
   $("musicFile").onchange = (e) => pick(e.target, "musicState");
   $("play").onclick = () => {
-    if (!game) return problem("Choose the game file first: Xenon2_v1.7_CDTV.lha.");
+    if (!game) return problem("Choose the game file first: your Xenon 2 WHDLoad .lha.");
     problem();
     Sound.unlock();
     start();
@@ -368,6 +383,7 @@ const App = (() => {
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
+  $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();
   stick();
   pads();

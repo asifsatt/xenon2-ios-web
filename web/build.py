@@ -19,7 +19,7 @@ ROOT = WEB.parent
 OUT = ROOT / "build/web"
 DIST = WEB / "dist"
 RUNTIME = ["chipset", "display", "highscores", "hooks", "sound"]
-EXPORTS = ["_malloc", "_free", "_web_start", "_web_frame", "_web_mix", "_web_memory", "_web_screen", "_web_top",
+EXPORTS = ["_malloc", "_free", "_web_start", "_web_start_slave", "_web_slave", "_web_frame", "_web_rate", "_web_mix", "_web_memory", "_web_screen", "_web_top",
            "_web_bottom", "_web_joystick", "_web_music_space", "_web_music_push", "_web_music_flush"]
 
 INSTALL = """<link rel="manifest" href="manifest.webmanifest">
@@ -58,7 +58,7 @@ def main() -> int:
     generate()
     if "--generate" in sys.argv:         # the tables alone, for web/tests
         return 0
-    sources = [WEB / "src/interp.cpp", WEB / "src/main.cpp"] + [ROOT / f"src/runtime/{n}.cpp" for n in RUNTIME]
+    sources = [WEB / f"src/{n}.cpp" for n in ("interp", "main", "paula", "whdload")] + [ROOT / f"src/runtime/{n}.cpp" for n in RUNTIME]
     common = ["emcc", "-std=c++20", "-O2", "-fno-strict-aliasing", "-Wall", "-Wno-parentheses", "-Wno-unused-function",
               "-Wno-c++11-narrowing", f"-I{ROOT / 'src'}", f"-I{WEB / 'src'}", f"-I{OUT}", *map(str, sources),
               "-sMODULARIZE", "-sSINGLE_FILE", "-sENVIRONMENT=web,node", "-sFILESYSTEM=0",

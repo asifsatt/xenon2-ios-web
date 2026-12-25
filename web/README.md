@@ -7,8 +7,9 @@ code or data. The player picks their own files, which stay in their browser.
 ## Play
 
 1. Open the page in Safari.
-2. Game: choose `Xenon2_v1.7_CDTV.lha` (or every file of its `data` folder).
-3. Music, if wanted: the CDTV disc's `.cue` and `.bin` files, picked
+2. Game: choose your WHDLoad install: `Xenon2_v1.7_CDTV.lha` (or every file of
+   its `data` folder), or a floppy version such as `Xenon2_v1.13_NTSC.lha`.
+3. Music for the CDTV version, if wanted (the floppy ones have their own): the CDTV disc's `.cue` and `.bin` files, picked
    together, or `Xenon2Audio_v0.2b_BETA.lha`.
 4. Play. The left side is the stick; A is fire, B the second button. A
    controller or a keyboard (arrows, Z or Space, X, Escape) works too.
@@ -36,6 +37,15 @@ built files are copied there: `cp web/dist/* .` after a build.
 - The picture is the reference renderer's; the D3D playfield isn't used.
 - `js/files.js` does the work of `tools/extract.py` and `tools/music.py`:
   LhA archives, relocating `X2`, cue sheets and 8SVX.
+
+## Floppy versions
+
+`src/whdload.cpp` is a small WHDLoad: the install's own slave loads the game
+from its disk images, patches it and starts it, and its calls to WHDLoad are
+answered here. `src/paula.cpp` plays the sound, as these versions' own sound
+code runs. Tried with the slave's v1.13 on the NTSC release (Level 1). A
+release whose files WHDLoad itself unpacks (`resload_Decrunch`) isn't
+supported yet: the page says so.
 
 ## Tests
 

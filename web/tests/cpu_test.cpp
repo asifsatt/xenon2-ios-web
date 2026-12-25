@@ -15,6 +15,10 @@
 #include <string>
 #include <vector>
 
+bool g_whdload;
+void whdload_call(u32) {}
+void paula_line() {}
+
 static std::vector<u8> high(0x1000000);
 u32 chip_read8(u32 a) { a &= 0xFFFFFF; return a < kChipSize ? MEM[a] : high[a]; }
 u32 chip_read16(u32 a) { return chip_read8(a) << 8 | chip_read8(a + 1); }
