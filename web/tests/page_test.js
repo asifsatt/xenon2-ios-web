@@ -75,6 +75,35 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   check("the stick and fire at once", both[0] === 10 && both[1] === 16, both.join());
   check("the stick moves it right and down", after.sprite[0] > before.sprite[0] + 8 && after.sprite[1] > before.sprite[1] + 8, `${before.sprite} -> ${after.sprite}`);
   check("letting go stops", await page.evaluate(() => !App.held.stick && !App.held.a));
+
+  // The end of a touch lost, as iOS does at times: nothing may stay held.
+  await page.evaluate(() => {
+    window.lose = false;
+    for (const t of ["pointerup", "pointercancel", "lostpointercapture", "touchend", "touchcancel"]) addEventListener(t, (e) => { if (lose) e.stopImmediatePropagation(); }, true);
+  });
+  const held = () => page.evaluate(() => [App.held.stick, App.held.a].join());
+  const lose = async (on) => { await page.evaluate((on) => { lose = on; }, on); };
+  const lost = async (points) => { await lose(true); await send("touchEnd", points); await page.waitForTimeout(50); await lose(false); };
+  const left = { ...p0, x: p0.x - 40, id: 3 };
+  await send("touchStart", [p0]); await send("touchMove", [p1]);
+  await lost([]);
+  const jammed = await held();
+  await send("touchStart", [f]);
+  check("a touch elsewhere frees a stick whose finger was lost", jammed === "10,0" && await held() === "0,16", `${jammed} -> ${await held()}`);
+  await lost([]);
+  await send("touchStart", [{ ...p0, id: 3 }]); await send("touchMove", [left]);
+  check("a new finger steers, and frees fire", await held() === "4,0", await held());
+  await lost([]);
+  await send("touchStart", [{ ...p0, id: 4 }]);
+  check("and again on the stick itself", await held() === "0,0", await held());
+  await send("touchMove", [{ ...p1, id: 4 }]);
+  await page.evaluate(() => dispatchEvent(new Event("blur")));
+  const blurred = await held();
+  await send("touchMove", [{ ...p1, x: p1.x + 3, id: 4 }]); await send("touchMove", [{ ...p1, x: p1.x + 43, id: 4 }]);
+  check("let go when the page is put away, and back with the finger still down", blurred === "0,0" && await held() === "8,0", `${blurred} ${await held()}`);
+  await send("touchEnd", []);
+  check("then nothing is held", await held() === "0,0");
+
   const log = await page.evaluate(() => App.log.join(""));
   check("the overlay loads through the hook", /loaded Level3 \(64 bytes\) at \$088A4C/.test(log));
   check("fire starts the sound", /sound 0 on voice 0/.test(log));

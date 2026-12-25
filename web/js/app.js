@@ -150,6 +150,25 @@ const App = (() => {
     if (auto && bits & FIRE && app.frames % 12 >= 6) bits &= ~FIRE;
     return bits;
   }
+  // iOS doesn't always say that a finger has gone (a swipe from the edge, a
+  // notification, the page put away), which would leave a direction held. So
+  // each control can be let go, and every touch checks it against the fingers
+  // that are really on the screen.
+  const controls = [];                      // [its zone, how many fingers it thinks it has, let go down to n]
+  const letGo = () => { for (const c of controls) c.keep(0); held.keys = 0; };
+  function watchTouches() {
+    const check = (e) => {
+      for (const c of controls) {
+        const n = [...e.touches].filter((t) => c.zone.contains(t.target)).length;
+        if (c.count() > n) c.keep(n);
+      }
+    };
+    for (const type of ["touchstart", "touchend", "touchcancel"]) document.addEventListener(type, check, { capture: true, passive: true });
+    // Ours alone: no swipe back, zoom or magnifier from the controls.
+    for (const c of controls) for (const type of ["touchstart", "touchmove"])
+      c.zone.addEventListener(type, (e) => { if (e.cancelable && !$("pause").contains(e.target)) e.preventDefault(); }, { passive: false });
+    for (const type of ["blur", "pagehide", "orientationchange"]) addEventListener(type, letGo);
+  }
   function stick() {
     const zone = $("stick"), base = $("base"), knob = $("knob"), REACH = 46;
     let finger = null, cx = 0, cy = 0;
@@ -163,24 +182,26 @@ const App = (() => {
       place(base, cx, cy);
       place(knob, x, y);
     };
-    zone.addEventListener("pointerdown", (e) => {
-      if (finger !== null) return;
+    const begin = (e) => {                   // the newest finger has the stick
       const box = zone.getBoundingClientRect();
       finger = e.pointerId;
       cx = e.clientX - box.left;
       cy = e.clientY - box.top;
       try { zone.setPointerCapture(finger); } catch {}
       move(e);
+    };
+    zone.addEventListener("pointerdown", begin);
+    zone.addEventListener("pointermove", (e) => {
+      if (e.pointerId === finger) move(e);
+      else if (finger === null && e.buttons) begin(e);      // let go for it, but still there
     });
-    zone.addEventListener("pointermove", (e) => { if (e.pointerId === finger) move(e); });
-    const end = (e) => {
-      if (e.pointerId !== finger) return;
+    const drop = () => {
       finger = null;
       held.stick = 0;
       for (const p of [base, knob]) p.style.left = p.style.top = "";
     };
-    zone.addEventListener("pointerup", end);
-    zone.addEventListener("pointercancel", end);
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(end, (e) => { if (e.pointerId === finger) drop(); });
+    controls.push({ zone, count: () => (finger === null ? 0 : 1), keep: (n) => { if (!n) drop(); } });
   }
   function pads() {
     // A finger anywhere on the right side fires.
@@ -201,7 +222,11 @@ const App = (() => {
       set(e);
     });
     zone.addEventListener("pointermove", (e) => { if (fingers.has(e.pointerId)) set(e); });
-    for (const end of ["pointerup", "pointercancel"]) zone.addEventListener(end, (e) => { fingers.delete(e.pointerId); show(); });
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(end, (e) => { fingers.delete(e.pointerId); show(); });
+    controls.push({ zone, count: () => fingers.size, keep: (n) => {
+      for (const id of [...fingers.keys()].slice(0, fingers.size - n)) fingers.delete(id);       // the oldest
+      show();
+    } });
   }
 
   // ---- the screen ------------------------------------------------------------------
@@ -280,6 +305,7 @@ const App = (() => {
   }
   function menu(title, text) {
     app.running = false;
+    letGo();
     $("menuTitle").textContent = title;
     $("menuText").hidden = !text;
     $("menuText").textContent = text || "";
@@ -419,6 +445,7 @@ const App = (() => {
   labels();
   stick();
   pads();
+  watchTouches();
   addEventListener("keydown", (e) => {
     if (!app.running) return;
     if (e.code === "Escape") return menu("Paused");
