@@ -13,6 +13,8 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", (r) => r.request().url().startsWith("http://page/")
     ? r.fulfill({ contentType: "text/html", body: fs.readFileSync(path.join(__dirname, "../dist/index.html")) }) : r.abort());
+  // First without the graphics chip (its picture can be read back), at the end with it.
+  await page.addInitScript(() => { if (localStorage.getItem("xenon2-gpu") === null) localStorage.setItem("xenon2-gpu", "off"); });
   await page.goto("http://page/");
   await page.screenshot({ path: path.join(shots, "setup.png") });
   check("no sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -53,7 +55,7 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   check("the blitter and bitplanes", before.blit1 === "#ff6644" && before.blit2 === "#22aa99", JSON.stringify(before));
   check("the copper changes colour down the screen", before.sky === "#001133" && before.low === "#441100");
   check("the sprite", before.sprite[2] >= 240 && before.sprite[2] <= 256, before.sprite[2]);     // its corners are smoothed
-  check("HD: 4 times the size", before.k === 4);
+  check("HD without a graphics chip: 2 times the size", before.k === 2);
   await page.screenshot({ path: path.join(shots, "portrait.png") });
 
   // Touch: the stick pushed right and down, then fire.
@@ -158,6 +160,37 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   check("landscape: the left half steers", L.x === 0 && L.y === 0 && L.width === 422 && L.height === 390 && O.x >= box.x + box.width - 1, JSON.stringify(L));
   check("landscape: the picture beside fire", box.height <= 390 && box.x >= 100 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844, JSON.stringify({ box, F }));
   await page.screenshot({ path: path.join(shots, "landscape.png") });
+  // The graphics chip's version, on Chromium's software one: the same pixels as the core's.
+  await page.evaluate(() => localStorage.setItem("xenon2-gpu", "force"));
+  await page.reload();
+  await page.waitForSelector("#play:text-is('Start')");
+  await page.tap("#play");
+  await page.waitForFunction(() => App.frames > 60);
+  const compare = () => page.evaluate(() => {
+    const { canvas, gpu } = App, core = App.engine(), gl = gpu.gl, w = canvas.width, h = canvas.height, k = w / 320, rows = h / k;
+    let s = 1, worst = 0;
+    const at = core._malloc(320 * 256 * 4), noise = new Uint8Array(core.HEAPU8.buffer, at, 320 * rows * 4), got = new Uint8Array(w * h * 4);
+    for (const kind of ["the game", "noise"]) {
+      if (kind === "noise") for (let i = 0; i < noise.length; ++i) { if (i % 12 < 4) s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; noise[i] = i % 4 === 3 ? 255 : (s >> (8 + 4 * (i % 4))) & 0xf0; }
+      else noise.set(core.HEAPU8.subarray(core._web_screen(), core._web_screen() + noise.length));
+      gpu.draw(noise, rows, k);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, got);
+      const p = k > 1 ? core._web_upscale(at, rows, k) : at, want = core.HEAPU8.subarray(p, p + got.length);
+      for (let y = 0; y < h; ++y) for (let x = 0; x < w * 4; ++x) if (got[(h - 1 - y) * w * 4 + x] !== want[y * w * 4 + x]) ++worst;
+    }
+    core._free(at);
+    return `${k} ${worst} ${gl.getError()}`;
+  });
+  check("the shader matches at 4 times", await compare() === "4 0 0", await compare());
+  await page.tap("#pause"); await page.tap("#graphics"); await page.tap("#resume");
+  check("and as it is", await compare() === "1 0 0", await compare());
+  await page.tap("#pause"); await page.tap("#graphics"); await page.tap("#resume");
+  await page.evaluate(() => { window.lostGl = App.gpu.gl.getExtension("WEBGL_lose_context"); lostGl.loseContext(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => lostGl.restoreContext());
+  await page.waitForTimeout(300);
+  check("the graphics chip lost and back", await compare() === "4 0 0", await compare());
+  await page.screenshot({ path: path.join(shots, "gpu.png") });
   check("no script errors", !errors.length, errors.join("; "));
   await browser.close();
   console.log(bad ? `${bad} FAILED` : "page: all passed");

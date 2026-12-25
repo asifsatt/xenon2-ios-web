@@ -19,7 +19,7 @@ ROOT = WEB.parent
 OUT = ROOT / "build/web"
 DIST = WEB / "dist"
 RUNTIME = ["chipset", "display", "highscores", "hooks", "sound"]
-EXPORTS = ["_malloc", "_free", "_web_start", "_web_start_slave", "_web_slave", "_web_frame", "_web_rate", "_web_upscale", "_web_endless_lives", "_web_ship_speed", "_web_mix", "_web_memory", "_web_screen", "_web_top",
+EXPORTS = ["_malloc", "_free", "_web_start", "_web_start_slave", "_web_slave", "_web_frame", "_web_rate", "_web_upscale", "_web_changed", "_web_endless_lives", "_web_ship_speed", "_web_mix", "_web_memory", "_web_screen", "_web_top",
            "_web_bottom", "_web_joystick", "_web_music_space", "_web_music_push", "_web_music_flush"]
 
 INSTALL = """<link rel="manifest" href="manifest.webmanifest">
@@ -69,7 +69,7 @@ def main() -> int:
                              "-sINITIAL_MEMORY=64MB"], check=True)
     # One page: its scripts inlined, so a single file is the whole player.
     page = (WEB / "index.html").read_text()
-    for name, path in (("core.js", OUT / "core.js"), ("core-js.js", OUT / "core-js.js"), ("files.js", WEB / "js/files.js"), ("app.js", WEB / "js/app.js")):
+    for name, path in (("core.js", OUT / "core.js"), ("core-js.js", OUT / "core-js.js"), ("files.js", WEB / "js/files.js"), ("screen.js", WEB / "js/screen.js"), ("app.js", WEB / "js/app.js")):
         tag = f'<script src="{name}"></script>'
         if tag not in page:
             sys.exit(f"build: index.html has no {tag}")

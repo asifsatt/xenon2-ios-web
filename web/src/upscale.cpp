@@ -3,6 +3,7 @@
 // 5x5 pixels around it show an edge running diagonally past that corner.
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 
@@ -105,6 +106,15 @@ void twice(const uint32_t *in, int w, int h, uint32_t *out) {
 }
 
 } // namespace
+
+// Is this another picture than the last one asked about?
+extern "C" int web_changed(const uint32_t *pixels, int rows) {
+    static uint32_t last[W * H];
+    if (rows > H) rows = H;
+    if (!memcmp(last, pixels, W * rows * 4)) return 0;
+    memcpy(last, pixels, W * rows * 4);
+    return 1;
+}
 
 // `rows` rows of 320 RGBA pixels, `scale` 2 or 4 times as large.
 extern "C" const uint32_t *web_upscale(const uint32_t *pixels, int rows, int scale) {

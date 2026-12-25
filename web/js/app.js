@@ -236,11 +236,20 @@ const App = (() => {
   }
 
   // ---- the screen ------------------------------------------------------------------
-  const canvas = $("screen"), paint = canvas.getContext("2d", { alpha: false });
+  // On the graphics chip where there is one, else the core does the smoothing.
+  let canvas = $("screen"), fresh = true;
+  const gpu = setting("gpu") === "off" ? null : Screen.create(canvas, setting("gpu") === "force", () => { fresh = true; if (core) draw(); });
+  if (!gpu && setting("gpu") !== "off") {           // a canvas tried for one kind of drawing may not do the other
+    const plain = canvas.cloneNode();
+    canvas.replaceWith(plain);
+    canvas = plain;
+  }
+  const paint = gpu ? null : canvas.getContext("2d", { alpha: false });
   let rows = 0, scale = 0;
-  // HD: the picture at 4 times its size with its edges smoothed. A device too
-  // slow for that gets 2, then the picture as it is.
-  let hd = setting("graphics") !== "original", most = 4, spent = 0, drawn = 0;
+  // HD: the picture at 4 times its size with its edges smoothed; 2 without a
+  // graphics chip, or as it is if even that takes too long.
+  const MOST = gpu ? 4 : 2;
+  let hd = setting("graphics") !== "original", most = MOST, spent = 0, drawn = 0;
   function draw() {
     // The rows the game's display uses (at least 200), so the picture fills the
     // screen; the 256 of a PAL screen are 4:3.
@@ -252,11 +261,16 @@ const App = (() => {
       scale = k;
       canvas.width = 320 * k;
       canvas.height = want * k;
+      fresh = true;
       canvas.style.imageRendering = k > 1 ? "auto" : "pixelated";
       canvas.style.aspectRatio = `${4 * 256} / ${3 * want}`;
     }
     const began = performance.now();
     let at = core._web_screen() + from * 320 * 4;
+    // The game draws a new picture every third frame or so.
+    if (!core._web_changed(at, want) && !fresh) return;
+    fresh = false;
+    if (gpu) return gpu.draw(core.HEAPU8.subarray(at, at + 320 * want * 4), want, k);
     if (k > 1) at = core._web_upscale(at, want, k);
     paint.putImageData(new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer, at, 320 * want * k * k * 4), 320 * k, want * k), 0, 0);
     spent += performance.now() - began;
@@ -448,7 +462,7 @@ const App = (() => {
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
   $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
-  $("graphics").onclick = () => { hd = !hd; most = 4; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
+  $("graphics").onclick = () => { hd = !hd; most = MOST; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();
@@ -479,5 +493,5 @@ const App = (() => {
     music = (await kept("music")) || music;
     show();
   })();
-  return Object.assign(app, { Sound, Music, held, joystick });
+  return Object.assign(app, { Sound, Music, held, joystick, gpu, redraw: () => { fresh = true; draw(); }, canvas, engine: () => core });
 })();

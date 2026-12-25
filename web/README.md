@@ -18,7 +18,7 @@ code or data. The player picks their own files, which stay in their browser.
    fastest in the Pause menu). Infinite lives are on unless turned off in the Pause menu.
 
 The game draws 320 x 200 pixels. "Graphics: HD" (the default) shows them at four
-times that size with edges smoothed by xBR (`src/upscale.cpp`); "original" shows
+times that size with edges smoothed by xBR (a shader, `js/screen.js`, or twice the size by `src/upscale.cpp` where there is no graphics chip); "original" shows
 the pixels as they are.
 
 The page keeps the files in the browser, so the next visit opens on Start. A
