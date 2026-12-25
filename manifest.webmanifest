@@ -1,0 +1,9 @@
+{
+  "name": "Xenon 2",
+  "short_name": "Xenon 2",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#06262b",
+  "theme_color": "#06262b",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
