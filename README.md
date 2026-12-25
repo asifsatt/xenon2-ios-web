@@ -1,5 +1,8 @@
 # RXDK-Xenon2
 
+> **iPhone and iPad web version:** <https://asifsatt.github.io/xenon2-ios-web/> (source and notes in [web/](web/README.md)).
+> A modified copy of [Team-Resurgent/RXDK-Xenon2](https://github.com/Team-Resurgent/RXDK-Xenon2), whose Xbox README follows.
+
 <p align="center"><b>Xenon 2 Megablast (the 1991 CDTV release) on the original Xbox — the Bitmap Brothers' own 68000 code recompiled to C++, with native sound and the Bomb the Bass CD soundtrack, built with RXDK</b></p>
 
 <p align="center">
