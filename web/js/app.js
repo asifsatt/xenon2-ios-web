@@ -120,7 +120,8 @@ const App = (() => {
   // ---- the controls -------------------------------------------------------------
   const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 16, FIRE2 = 32;
   const held = { stick: 0, a: 0, keys: 0 };
-  let auto = setting("auto") === "on", endless = setting("lives") !== "off", launching = false;
+  let flick = 0;
+  let auto = setting("auto") === "on", endless = setting("lives") !== "off", ship = +(setting("ship") ?? 1), launching = false;
   const KEYS = { ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT, KeyZ: FIRE, Space: FIRE, KeyX: FIRE2 };
   // Eight ways from a direction, or none inside the dead zone.
   function ways(x, y, dead) {
@@ -141,6 +142,10 @@ const App = (() => {
   }
   function joystick() {
     let bits = held.stick | held.a | held.keys | gamepad();
+    // A touch that came and went since the last frame still counts for one.
+    if (!held.stick) bits |= flick & 15;
+    bits |= flick & FIRE;
+    flick = 0;
     // From Start into the game: fire through the credits and the menu (one
     // player), until the level begins or the player takes over.
     if (bits || (launching !== true && app.frames > launching)) launching = false;
@@ -155,7 +160,7 @@ const App = (() => {
   // each control can be let go, and every touch checks it against the fingers
   // that are really on the screen.
   const controls = [];                      // [its zone, how many fingers it thinks it has, let go down to n]
-  const letGo = () => { for (const c of controls) c.keep(0); held.keys = 0; };
+  const letGo = () => { for (const c of controls) c.keep(0); held.keys = flick = 0; };
   function watchTouches() {
     const check = (e) => {
       for (const c of controls) {
@@ -172,7 +177,7 @@ const App = (() => {
   function stick() {
     // The left half of the screen, picture included. Nothing shows: the ship
     // steers from wherever the finger lands.
-    const zone = $("stick"), REACH = 46;
+    const zone = $("stick"), REACH = 16, DEAD = 5;      // CSS pixels: small, so a turn takes a flick
     let finger = null, cx = 0, cy = 0;
     $("steer").hidden = setting("steered") === "yes";
     const move = (e) => {
@@ -180,7 +185,8 @@ const App = (() => {
       const d = Math.hypot(x - cx, y - cy);
       // Pushed past its reach, the stick comes along, so turning back is quick.
       if (d > REACH) { cx = x - (x - cx) * REACH / d; cy = y - (y - cy) * REACH / d; }
-      held.stick = ways(x - cx, y - cy, 11);
+      held.stick = ways(x - cx, y - cy, DEAD);
+      flick |= held.stick;
       if (held.stick && !$("steer").hidden) { $("steer").hidden = true; setting("steered", "yes"); }
     };
     const begin = (e) => {                   // the newest finger has the stick
@@ -208,6 +214,7 @@ const App = (() => {
     const show = () => list.forEach(([e, key, bit]) => {
       const on = [...fingers.values()].includes(key);
       held[key] = on ? bit : 0;
+      flick |= held[key];
       e.classList.toggle("on", on);
     });
     const nearest = (e) => list.map(([p, key]) => {
@@ -255,7 +262,7 @@ const App = (() => {
     spent += performance.now() - began;
     if (++drawn === 100) {
       app.drawing = spent / drawn;
-      if (k > 1 && app.drawing > 10) most = k / 2;
+      if (k > 1 && app.drawing > 7) most = k / 2;
       spent = drawn = 0;
     }
   }
@@ -357,6 +364,7 @@ const App = (() => {
         core._web_start();
       }
       core._web_endless_lives(endless ? 1 : 0);
+      core._web_ship_speed(ship);
       $("speed").hidden = !game.has("slave");      // the CDTV version is PAL
       $("setup").hidden = true;
       $("game").hidden = false;
@@ -433,11 +441,13 @@ const App = (() => {
   const labels = () => {
     $("sound").textContent = `Sound: ${Sound.on ? "on" : "off"}`;
     $("lives").textContent = `Infinite lives: ${endless ? "on" : "off"}`;
+    $("ship").textContent = `Ship: ${["normal", "fast", "fastest"][ship]}`;
     $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
+  $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
   $("graphics").onclick = () => { hd = !hd; most = 4; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
@@ -469,5 +479,5 @@ const App = (() => {
     music = (await kept("music")) || music;
     show();
   })();
-  return Object.assign(app, { Sound, Music, held });
+  return Object.assign(app, { Sound, Music, held, joystick });
 })();

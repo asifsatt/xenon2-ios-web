@@ -78,6 +78,28 @@ void endless_lives() {
     }
 }
 
+// Ship speed: the game counts the speed-ups bought (0 to 2). A ship has at
+// least `speedups` of them. The counter is known by the code that uses it:
+// tst.w n; bne *+4; asr.w #1,d0; cmpi.w #2,n.
+int speedups, given;
+u32 speed_code, speed_at;
+
+bool uses_speed(u32 at) {
+    return rw(at) == 0x4A78 && rl(at + 4) == 0x6602E240 && rl(at + 8) == 0x0C780002 && rw(at + 2) == rw(at + 12);
+}
+void ship_speed() {
+    if (!speed_code || !uses_speed(speed_code)) {
+        speed_code = 0;
+        for (u32 at = 0x400; at + 16 < 0x80000 && !speed_code; at += 2) if (MEM[at] == 0x4A && MEM[at + 1] == 0x78 && uses_speed(at)) speed_code = at;
+        if (!speed_code) return;
+        speed_at = rw(speed_code + 2);
+        given = 0;
+    }
+    const int now = rw(speed_at);
+    if (now < speedups || (now == given && now > speedups && now <= 2)) ww(speed_at, speedups);
+    if (now != speedups && rw(speed_at) == speedups) given = speedups;
+}
+
 constexpr u32 kRingFrames = 1 << 17;     // 3 s of CD audio, fed by app.js
 u32 ring[kRingFrames], ring_read, ring_write;
 
@@ -167,8 +189,9 @@ void web_start_slave(int custom1, int custom2) {
 }
 void web_rate(int hz) { paula_rate(hz); }
 void web_endless_lives(int on) { endless = on; look = 0; }
+void web_ship_speed(int n) { speedups = n; look = 0; }
 void web_frame() {
-    if (look-- <= 0) endless_lives(), look = 25;
+    if (look-- <= 0) endless_lives(), ship_speed(), look = 25;
     cpu_frame();
 }
 u32 *web_screen() { return picture; }

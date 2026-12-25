@@ -104,6 +104,19 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   await send("touchEnd", []);
   check("then nothing is held", await held() === "0,0");
   check("the steering hint goes once used", !(await page.isVisible("#steer")));
+  const turn = { x: 100, y: p0.y, id: 6 };
+  await send("touchStart", [turn]); await send("touchMove", [{ ...turn, x: 106 }]);
+  const quick = await held();
+  await send("touchMove", [{ ...turn, x: 170 }]); await send("touchMove", [{ ...turn, x: 148 }]);
+  check("6 pixels steer, 22 back turn round", quick === "8,0" && await held() === "4,0", `${quick} ${await held()}`);
+  await send("touchEnd", []);
+  check("a tap within one frame still fires", await page.evaluate(() => {
+    const a = document.getElementById("a"), at = a.getBoundingClientRect(), seen = [];
+    const o = { bubbles: true, pointerId: 77, pointerType: "touch", clientX: at.x + 9, clientY: at.y + 9 };
+    App.joystick();
+    a.dispatchEvent(new PointerEvent("pointerdown", o)); a.dispatchEvent(new PointerEvent("pointerup", o));
+    return App.joystick() === 16 && App.joystick() === 0;
+  }));
   const top = { x: 60, y: 60, id: 5 };
   await send("touchStart", [top]); await send("touchMove", [{ ...top, y: 100 }]);
   check("steering over the picture", await held() === "2,0", await held());

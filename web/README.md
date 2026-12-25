@@ -14,7 +14,8 @@ code or data. The player picks their own files, which stay in their browser.
 4. Start. A thumb sliding anywhere on the left half of the screen steers, the right side
    fires. A controller or a
    keyboard (arrows, Z or Space, X for the second button, Escape) works too.
-   Infinite lives are on unless turned off in the Pause menu.
+   The ship starts with one of the game's own speed-ups (Ship: normal, fast or
+   fastest in the Pause menu). Infinite lives are on unless turned off in the Pause menu.
 
 The game draws 320 x 200 pixels. "Graphics: HD" (the default) shows them at four
 times that size with edges smoothed by xBR (`src/upscale.cpp`); "original" shows
