@@ -25,6 +25,9 @@ python web/build.py
 It needs Emscripten (`emcc`). Serve `web/dist` from any static host over
 HTTPS. `build/web/single.html` is the page alone, without the Home Screen parts.
 
+GitHub Pages serves this repository's `main` branch from its root, so the
+built files are copied there: `cp web/dist/* .` after a build.
+
 ## How it differs from the Xbox build
 
 - `src/interp.cpp` interprets the 68000 code from memory instead of running
