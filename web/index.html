@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Xenon 2 player</title>
-<meta name="claude:search" content="A touch-screen player for Xenon 2 Megablast, the vertical scrolling shoot 'em up, built for Safari on iPhone and iPad. A person picks their own copy of the game files, then plays with an on-screen stick and two fire buttons, a controller or a keyboard. Deep sea-green poster with a coral alien shoreline and a small white ship. Also known as: Amiga shooter, retro shmup, WHDLoad game in the browser.">
+<meta name="claude:search" content="A touch-screen player for Xenon 2 Megablast, the vertical scrolling shoot 'em up, built for Safari on iPhone and iPad. A person picks their own copy of the game files, then plays with an on-screen stick and a fire button, a controller or a keyboard. Deep sea-green poster with a coral alien shoreline and a small white ship. Also known as: Amiga shooter, retro shmup, WHDLoad game in the browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#06262b">
 <!-- install -->
@@ -17,7 +17,7 @@ body{color:var(--bone);font:500 16px/1.5 "Chakra Petch",ui-rounded,system-ui,san
 button,label.pick{font:inherit;font-weight:700;color:inherit;border:0;border-radius:12px;min-height:48px;padding:11px 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation;text-align:center}
 button:focus-visible,label.pick:focus-within{outline:3px solid var(--bone);outline-offset:3px}
 .main,label.main{background:var(--coral);color:#2a0a06}.plain{background:#124046}
-#play.wait{opacity:.6}
+summary{color:var(--mute);padding:12px 0;cursor:pointer}#gameState{color:var(--mute);text-align:center;min-height:1.5em}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 
 #setup{min-height:100%;display:grid;grid-template-rows:minmax(230px,42vh) auto}
@@ -44,14 +44,13 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
 #knob{width:58px;height:58px;left:50%;top:50%;background:var(--bone);box-shadow:0 4px 0 #a99f8b}
 .pad{position:absolute;border-radius:50%;padding:0;touch-action:none;font-size:24px;box-shadow:0 5px 0 #0008}
 .pad.on{transform:translateY(4px);box-shadow:0 1px 0 #0008}
-#a{width:104px;height:104px;right:14%;top:calc(50% - 62px);background:var(--coral);color:#2a0a06}
-#b{width:68px;height:68px;right:calc(14% + 92px);top:calc(50% + 28px);background:#2e8f92;color:#021517}
+#a{width:128px;height:128px;right:calc(50% - 64px);top:calc(50% - 72px);background:var(--coral);color:#2a0a06}
 #pause{position:absolute;right:12px;bottom:12px;min-height:44px;padding:8px 16px;font-size:14px;background:#124046}
 @media(orientation:landscape){
  #game{grid-template:"stick view fire" minmax(0,1fr) / minmax(128px,1fr) auto minmax(128px,1fr)}
  canvas{height:var(--h,100vh);width:auto;max-width:calc(100vw - 256px);object-fit:contain}
- #stick,#fire{background:#000}#a{right:calc(50% - 46px);top:calc(50% - 40px);width:92px;height:92px}
- #b{right:calc(50% - 32px);top:calc(50% - 124px);width:64px;height:64px}#base{width:112px;height:112px}#knob{width:52px;height:52px}
+ #stick,#fire{background:#000}#a{right:calc(50% - 54px);top:calc(50% - 54px);width:108px;height:108px}
+ #base{width:112px;height:112px}#knob{width:52px;height:52px}
  #menu div{width:min(520px,100%);grid-template-columns:1fr 1fr}#menu h2,#menu pre,#resume,#copy{grid-column:1/-1}
  #setup{grid-template:auto / 1fr 1.2fr}#poster{min-height:100vh}#files{align-self:center}}
 #game.keys{grid-template:"view" minmax(0,1fr) / 1fr}#game.keys #stick,#game.keys .pad{display:none}
@@ -85,21 +84,26 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
     <h1>Xenon 2</h1>
   </div>
   <section id="files">
-    <p>Add your own copy of the game once. It stays on this device and is never uploaded.</p>
-    <div class="row"><div><b>Game</b><span id="gameState">A WHDLoad install (.lha): the CDTV version or a floppy one</span></div>
-      <label class="pick main" id="gamePick">Choose<input type="file" id="gameFile" multiple></label></div>
-    <div class="row"><div><b>Music (optional)</b><span id="musicState">For the CDTV version: your disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
-      <label class="pick plain">Choose<input type="file" id="musicFile" multiple></label></div>
+    <p id="hint">Pick your Xenon 2 file once. After that this page remembers it and opens on Start.</p>
     <p id="problem" role="alert" hidden></p>
-    <button id="play" class="main wait">Play</button>
-    <small>Runs the original 68000 code on <a href="https://github.com/Team-Resurgent/RXDK-Xenon2">RXDK-Xenon2</a>’s Amiga runtime (GPLv3; <a href="https://github.com/asifsatt/xenon2-ios-web">this page’s source</a>). A controller or keyboard also works: arrows to move, Z or Space to fire, X for the second button.</small>
+    <button id="play" class="main">Choose game file</button>
+    <input type="file" id="gameFile" multiple tabindex="-1" aria-hidden="true">
+    <p id="gameState" role="status"></p>
+    <details>
+      <summary>Files and help</summary>
+      <div class="row"><div><b>Game</b><span>A WHDLoad install (.lha): a floppy version or the CDTV one. It stays on this device.</span></div>
+        <button class="plain" id="change">Change</button></div>
+      <div class="row"><div><b>Music for the CDTV version</b><span id="musicState">Your disc’s .cue and .bin files together, or Xenon2Audio_v0.2b_BETA.lha</span></div>
+        <label class="pick plain">Choose<input type="file" id="musicFile" multiple></label></div>
+      <small>Controllers and keyboards work too: arrows to move, Z or Space to fire. Runs the original 68000 code on <a href="https://github.com/Team-Resurgent/RXDK-Xenon2">RXDK-Xenon2</a>’s Amiga runtime (GPLv3; <a href="https://github.com/asifsatt/xenon2-ios-web">this page’s source</a>).</small>
+    </details>
   </section>
 </main>
 
 <div id="game" hidden>
   <div id="view"><canvas id="screen" width="320" height="256" aria-label="The game"></canvas></div>
   <div id="stick"><i id="base"></i><i id="knob"></i></div>
-  <div id="fire"><button class="pad" id="a" aria-label="Fire">A</button><button class="pad" id="b" aria-label="Second button">B</button><button id="pause">Pause</button></div>
+  <div id="fire"><button class="pad" id="a" >Fire</button><button id="pause">Pause</button></div>
 </div>
 
 <div id="menu" hidden><div>
@@ -108,6 +112,7 @@ canvas{display:block;image-rendering:pixelated;width:100%;height:auto;background
   <button id="copy" class="main" hidden>Copy report</button>
   <button id="resume" class="main">Resume</button>
   <button id="sound" class="plain">Sound: on</button>
+  <button id="lives" class="plain">Infinite lives: on</button>
   <button id="auto" class="plain">Auto-fire: off</button>
   <button id="speed" class="plain" hidden>Speed: 50 Hz</button>
   <button id="restart" class="plain">Restart game</button>

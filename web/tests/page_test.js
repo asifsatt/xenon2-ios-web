@@ -17,20 +17,20 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
   await page.screenshot({ path: path.join(shots, "setup.png") });
   check("no sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
-  await page.tap("#play");
-  check("Play without a file says so", /Choose the game file/.test(await page.textContent("#problem")));
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.tap("#play")]);
+  check("without a game, the button picks the file", chooser.isMultiple());
 
   const data = fs.readdirSync(path.join(demo, "data")).map((n) => path.join(demo, "data", n));
   await page.setInputFiles("#gameFile", [data[0]]);
   await page.waitForSelector("#problem:not([hidden])");
   check("an incomplete game is explained", /missing/.test(await page.textContent("#problem")));
   await page.setInputFiles("#gameFile", data);
-  await page.waitForSelector("#play:not(.wait)");
+  await page.waitForSelector("#play:text-is('Start')");
   await page.setInputFiles("#musicFile", [path.join(demo, "demo.cue"), path.join(demo, "demo.bin")]);
   await page.waitForFunction(() => /1 disc track/.test(document.getElementById("musicState").textContent));
   await page.waitForTimeout(300);
   await page.reload();
-  await page.waitForSelector("#play:not(.wait)");
+  await page.waitForSelector("#play:text-is('Start')");
   check("the files are kept over a reload", true);
 
   await page.tap("#play");
@@ -106,8 +106,8 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
 
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(300);
-  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), F = await page.locator("#a").boundingBox(), B = await page.locator("#b").boundingBox();
-  check("landscape: the picture between the controls", box.height <= 390 && box.x >= L.x + L.width - 1 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844 && B.x >= box.x + box.width - 1, JSON.stringify({ box, F }));
+  const box = await page.locator("#screen").boundingBox(), L = await page.locator("#stick").boundingBox(), F = await page.locator("#a").boundingBox();
+  check("landscape: the picture between the controls", box.height <= 390 && box.x >= L.x + L.width - 1 && F.x >= box.x + box.width - 1 && F.x + F.width <= 844, JSON.stringify({ box, F }));
   await page.screenshot({ path: path.join(shots, "landscape.png") });
   check("no script errors", !errors.length, errors.join("; "));
   await browser.close();

@@ -119,8 +119,8 @@ const App = (() => {
 
   // ---- the controls -------------------------------------------------------------
   const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 16, FIRE2 = 32;
-  const held = { stick: 0, a: 0, b: 0, keys: 0 };
-  let auto = setting("auto") === "on";
+  const held = { stick: 0, a: 0, keys: 0 };
+  let auto = setting("auto") === "on", endless = setting("lives") !== "off", launching = false;
   const KEYS = { ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT, KeyZ: FIRE, Space: FIRE, KeyX: FIRE2 };
   // Eight ways from a direction, or none inside the dead zone.
   function ways(x, y, dead) {
@@ -140,7 +140,11 @@ const App = (() => {
     return bits;
   }
   function joystick() {
-    let bits = held.stick | held.a | held.b | held.keys | gamepad();
+    let bits = held.stick | held.a | held.keys | gamepad();
+    // From Start into the game: fire through the credits and the menu (one
+    // player), until the level loads or the player takes over.
+    if (bits) launching = false;
+    if (launching) return app.frames % 50 < 8 ? FIRE : 0;
     if (bits & (UP | DOWN)) if ((bits & (UP | DOWN)) === (UP | DOWN)) bits &= ~(UP | DOWN);
     if ((bits & (LEFT | RIGHT)) === (LEFT | RIGHT)) bits &= ~(LEFT | RIGHT);
     if (auto && bits & FIRE && app.frames % 12 >= 6) bits &= ~FIRE;
@@ -179,8 +183,8 @@ const App = (() => {
     zone.addEventListener("pointercancel", end);
   }
   function pads() {
-    // A finger anywhere on the right side presses the nearer button, and may slide between them.
-    const zone = $("fire"), list = [[$("a"), "a", FIRE], [$("b"), "b", FIRE2]], fingers = new Map();
+    // A finger anywhere on the right side fires.
+    const zone = $("fire"), list = [[$("a"), "a", FIRE]], fingers = new Map();
     const show = () => list.forEach(([e, key, bit]) => {
       const on = [...fingers.values()].includes(key);
       held[key] = on ? bit : 0;
@@ -279,11 +283,15 @@ const App = (() => {
     core = null;
     app.running = false;
     app.frames = 0;
+    launching = false;
     app.log.length = 0;
     const host = {
       log: (line) => { app.log.push(line); if (app.log.length > 2000) app.log.splice(0, 1000); },
       readFile: (name) => game.get(name.toLowerCase()) || null,
-      disk: (n) => game.get(`disk.${n}`) || null,
+      disk: (n) => {
+        if (n === 2) launching = false;       // the levels are on it
+        return game.get(`disk.${n}`) || null;
+      },
       readSave: (name) => {
         const v = setting(name);
         return v ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : null;
@@ -300,12 +308,14 @@ const App = (() => {
       if (game.has("slave")) {
         core.HEAPU8.set(Files.relocate(game.get("slave"), 0).subarray(0, 0x10000), core._web_slave());
         rate(+setting("hz") || (game.get("ntsc") ? 60 : 50));
-        core._web_start_slave(0, 0);
+        core._web_start_slave(0, 1);           // the introduction skipped
+        launching = true;
       } else {
         rate(50);
         core.HEAPU8.set(Files.relocate(game.get("x2")), core._web_memory());
         core._web_start();
       }
+      core._web_endless_lives(endless ? 1 : 0);
       $("speed").hidden = !game.has("slave");      // the CDTV version is PAL
       $("setup").hidden = true;
       $("game").hidden = false;
@@ -315,15 +325,16 @@ const App = (() => {
     } catch (e) {
       crash(e);
     }
-    $("play").textContent = "Play";
+    show();
   }
 
   // ---- choosing files --------------------------------------------------------------------
   const problem = (text) => { $("problem").hidden = !text; $("problem").textContent = text || ""; };
   function show() {
-    if (game) $("gameState").textContent = game.has("slave") ? "Ready: the floppy version, with its own music" : `Ready: the CDTV version, ${game.size} files`;
+    $("gameState").textContent = !game ? "" : game.has("slave") ? "Ready: the floppy version" : `Ready: the CDTV version, ${game.size} files`;
+    $("hint").hidden = !!game;
     if (music) $("musicState").textContent = music.piece ? "Ready: the add-on’s piece" : `Ready: ${music.tracks.length} disc tracks`;
-    $("play").classList.toggle("wait", !game);
+    $("play").textContent = game ? "Start" : "Choose game file";
   }
   async function pick(input, state) {
     const files = [...input.files];
@@ -358,11 +369,12 @@ const App = (() => {
   $("gameFile").onchange = (e) => pick(e.target, "gameState");
   $("musicFile").onchange = (e) => pick(e.target, "musicState");
   $("play").onclick = () => {
-    if (!game) return problem("Choose the game file first: your Xenon 2 WHDLoad .lha.");
+    if (!game) return $("gameFile").click();
     problem();
     Sound.unlock();
     start();
   };
+  $("change").onclick = () => $("gameFile").click();
   $("copy").onclick = async () => {
     try { await navigator.clipboard.writeText($("menuText").textContent); $("copy").textContent = "Copied"; }
     catch { getSelection().selectAllChildren($("menuText")); }
@@ -379,9 +391,11 @@ const App = (() => {
   };
   const labels = () => {
     $("sound").textContent = `Sound: ${Sound.on ? "on" : "off"}`;
+    $("lives").textContent = `Infinite lives: ${endless ? "on" : "off"}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
+  $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();

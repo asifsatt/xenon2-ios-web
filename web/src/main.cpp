@@ -50,6 +50,34 @@ u32 picture[kScreenW * kScreenH];        // the finished frame, as canvas RGBA
 int picture_top, picture_bottom = kScreenH;
 Joystick joystick;
 
+// Infinite lives: where the game takes one (subq.w #1,lives; bsr; tst.w
+// lives; bne) the subq becomes nops. Looked for in memory now and then, as
+// the game loads its code when it likes.
+bool endless;
+u32 lives_at, lives;                     // the subq, and the counter's address (0: not found yet)
+int look;
+
+bool takes_life(u32 at, u32 first) {
+    return rl(at) == first && rw(at + 4) == 0x6100 && rw(at + 8) == 0x4A78 && rw(at + 12) == 0x6600;
+}
+void endless_lives() {
+    if (lives_at && !takes_life(lives_at, 0x4E714E71)) lives_at = 0;      // the code was loaded again
+    if (!endless) {
+        if (lives_at) wl(lives_at, 0x53780000 | lives);
+        lives_at = 0;
+        return;
+    }
+    if (lives_at) return;
+    for (u32 at = 0x400; at + 16 < 0x80000; at += 2) {
+        if (MEM[at] != 0x53 || MEM[at + 1] != 0x78 || !takes_life(at, rl(at)) || rw(at + 2) != rw(at + 10)) continue;
+        lives = rw(at + 2);
+        lives_at = at;
+        wl(at, 0x4E714E71);
+        platform_log("infinite lives: on, at $%06X\n", at);
+        return;
+    }
+}
+
 constexpr u32 kRingFrames = 1 << 17;     // 3 s of CD audio, fed by app.js
 u32 ring[kRingFrames], ring_read, ring_write;
 
@@ -138,7 +166,11 @@ void web_start_slave(int custom1, int custom2) {
     whdload_start();
 }
 void web_rate(int hz) { paula_rate(hz); }
-void web_frame() { cpu_frame(); }
+void web_endless_lives(int on) { endless = on; look = 0; }
+void web_frame() {
+    if (look-- <= 0) endless_lives(), look = 25;
+    cpu_frame();
+}
 u32 *web_screen() { return picture; }
 int web_top() { return picture_top; }
 int web_bottom() { return picture_bottom; }

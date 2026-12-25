@@ -69,11 +69,11 @@ void patch_list(const u32 list, const u32 base) {
             case 1: put16(at, 0x4E75); break;                                             // R: rts
             case 2: put16(at, 0x4EF9); put32(at + 2, list + word()); break;               // P: jmp into the slave
             case 3: put16(at, 0x4EB9); put32(at + 2, list + word()); break;               // PS: jsr into the slave
-            case 4: {                                                                     // S: skip n bytes
+            case 4: {                                                                     // S: branch on to at + 2 + n
                 const u32 n = word();
-                if (n == 2) put16(at, 0x4E71);
-                else if (n <= 128) put16(at, 0x6000 | (n - 2));
-                else put16(at, 0x6000), put16(at + 2, n - 2);
+                if (n == 0) put16(at, 0x4E71);
+                else if (n < 128) put16(at, 0x6000 | n);
+                else put16(at, 0x6000), put16(at + 2, n);
                 break;
             }
             case 5: put16(at, 0x4AFC); break;                                             // I: illegal

@@ -11,8 +11,12 @@ code or data. The player picks their own files, which stay in their browser.
    its `data` folder), or a floppy version such as `Xenon2_v1.13_NTSC.lha`.
 3. Music for the CDTV version, if wanted (the floppy ones have their own): the CDTV disc's `.cue` and `.bin` files, picked
    together, or `Xenon2Audio_v0.2b_BETA.lha`.
-4. Play. The left side is the stick; A is fire, B the second button. A
-   controller or a keyboard (arrows, Z or Space, X, Escape) works too.
+4. Start. The left side is the stick, the right side fires. A controller or a
+   keyboard (arrows, Z or Space, X for the second button, Escape) works too.
+   Infinite lives are on unless turned off in the Pause menu.
+
+The page keeps the files in the browser, so the next visit opens on Start. A
+floppy version then goes straight to its first level.
 
 From a host of your own, Share > Add to Home Screen gives a full-screen app
 that also works offline.

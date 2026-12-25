@@ -19,7 +19,7 @@ ROOT = WEB.parent
 OUT = ROOT / "build/web"
 DIST = WEB / "dist"
 RUNTIME = ["chipset", "display", "highscores", "hooks", "sound"]
-EXPORTS = ["_malloc", "_free", "_web_start", "_web_start_slave", "_web_slave", "_web_frame", "_web_rate", "_web_mix", "_web_memory", "_web_screen", "_web_top",
+EXPORTS = ["_malloc", "_free", "_web_start", "_web_start_slave", "_web_slave", "_web_frame", "_web_rate", "_web_endless_lives", "_web_mix", "_web_memory", "_web_screen", "_web_top",
            "_web_bottom", "_web_joystick", "_web_music_space", "_web_music_push", "_web_music_flush"]
 
 INSTALL = """<link rel="manifest" href="manifest.webmanifest">
