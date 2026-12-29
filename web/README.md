@@ -16,15 +16,15 @@ code or data. The player picks their own files, which stay in their browser.
    keyboard (arrows, Z or Space, X for the second button, Escape) works too.
    The ship starts with one of the game's own speed-ups (Ship: normal, fast or
    fastest in the Pause menu). Hits do no
-   damage, lives are infinite and the level scrolls back further than it did (out
+   damage, lives and money are unlimited and the level scrolls back further than it did (out
    of dead ends), all unless turned off in the Pause menu.
 
 The game draws 320 x 200 pixels. "Graphics: HD" (the default) shows them at four
 times that size with edges smoothed by xBR (a shader, `js/screen.js`, or twice the size by `src/upscale.cpp` where there is no graphics chip); "original" shows
 the pixels as they are.
 
-The page keeps the files in the browser, so the next visit opens on Start. A
-floppy version then goes straight to its first level.
+The page keeps the files in the browser, so the next visit opens on Start. "Choose level" (there and in the Pause
+menu) starts a floppy version at any of its five levels. A floppy version goes straight to its first level.
 
 From a host of your own, Share > Add to Home Screen gives a full-screen app
 that also works offline.

@@ -125,6 +125,42 @@ void back_out() {
     if (rw(back) == (shielded ? kBack : kFarBack)) ww(back, shielded ? kFarBack : kBack);
 }
 
+// Money: topped up whenever it falls below kCash. Known by where a restart
+// point is kept: move.l cash,kept; move.w #1,..; clr.w ..
+bool rich;
+u32 cash_code;
+constexpr u32 kCash = 900000;
+
+bool keeps_cash(u32 at) { return rw(at) == 0x21F8 && rl(at + 6) == 0x31FC0001 && rw(at + 12) == 0x4278 && rw(at + 16) == 0x4278; }
+void money() {
+    if (!rich) return;
+    if (!cash_code || !keeps_cash(cash_code)) {
+        cash_code = 0;
+        for (u32 at = 0x400; at + 20 < 0x80000 && !cash_code; at += 2) if (MEM[at] == 0x21 && MEM[at + 1] == 0xF8 && keeps_cash(at)) cash_code = at;
+        if (!cash_code) return;
+    }
+    const u32 cash = rw(cash_code + 2);
+    if (rl(cash) < kCash) wl(cash, kCash);
+}
+
+// The level a new game begins at: move.w #1,level; move.b #'1',its name's last
+// letter; and the game loads that one.
+int first_level = 1;
+u32 level_at;
+
+bool sets_level(u32 at) {
+    return rw(at) == 0x31FC && rw(at + 2) >= 1 && rw(at + 2) <= 5 && rw(at + 6) == 0x13FC && rw(at + 8) == '0' + rw(at + 2);
+}
+void begin_at() {
+    if (!level_at || !sets_level(level_at)) {
+        level_at = 0;
+        for (u32 at = 0x400; at + 16 < 0x80000 && !level_at; at += 2) if (MEM[at] == 0x31 && MEM[at + 1] == 0xFC && sets_level(at)) level_at = at;
+        if (!level_at) return;
+    }
+    ww(level_at + 2, first_level);
+    ww(level_at + 8, '0' + first_level);
+}
+
 // Ship speed: the game counts the speed-ups bought (0 to 2). A ship has at
 // least `speedups` of them. The counter is known by the code that uses it:
 // tst.w n; bne *+4; asr.w #1,d0; cmpi.w #2,n.
@@ -237,9 +273,11 @@ void web_start_slave(int custom1, int custom2) {
 void web_rate(int hz) { paula_rate(hz); }
 void web_endless_lives(int on) { endless = on; look = 0; }
 void web_no_damage(int on) { shielded = on; look = 0; }
+void web_money(int on) { rich = on; look = 0; }
+void web_first_level(int n) { first_level = n < 1 || n > 5 ? 1 : n; look = 0; }
 void web_ship_speed(int n) { speedups = n; look = 0; }
 void web_frame() {
-    if (look-- <= 0) endless_lives(), no_damage(), back_out(), ship_speed(), look = 25;
+    if (look-- <= 0) endless_lives(), no_damage(), money(), begin_at(), back_out(), ship_speed(), look = 25;
     cpu_frame();
 }
 u32 *web_screen() { return picture; }

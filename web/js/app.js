@@ -121,7 +121,7 @@ const App = (() => {
   const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 16, FIRE2 = 32;
   const held = { stick: 0, a: 0, keys: 0 };
   let flick = 0;
-  let auto = setting("auto") === "on", endless = setting("lives") !== "off", ship = +(setting("ship") ?? 1), shield = setting("shield") !== "off", launching = false;
+  let auto = setting("auto") === "on", endless = setting("lives") !== "off", ship = +(setting("ship") ?? 1), shield = setting("shield") !== "off", rich = setting("money") !== "off", level = +setting("level") || 1, launching = false;
   const KEYS = { ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT, KeyZ: FIRE, Space: FIRE, KeyX: FIRE2 };
   // Eight ways from a direction, or none inside the dead zone.
   function ways(x, y, dead) {
@@ -380,6 +380,9 @@ const App = (() => {
       core._web_endless_lives(endless ? 1 : 0);
       core._web_ship_speed(ship);
       core._web_no_damage(shield ? 1 : 0);
+      core._web_money(rich ? 1 : 0);
+      core._web_first_level(level);
+      $("changeLevel").hidden = !game.has("slave");
       $("speed").hidden = !game.has("slave");      // the CDTV version is PAL
       $("setup").hidden = true;
       $("game").hidden = false;
@@ -398,7 +401,8 @@ const App = (() => {
     $("gameState").textContent = !game ? "" : game.has("slave") ? "Ready: the floppy version" : `Ready: the CDTV version, ${game.size} files`;
     $("hint").hidden = !!game;
     if (music) $("musicState").textContent = music.piece ? "Ready: the add-on’s piece" : `Ready: ${music.tracks.length} disc tracks`;
-    $("play").textContent = game ? "Start" : "Choose game file";
+    $("play").textContent = !game ? "Choose game file" : game.has("slave") && level > 1 ? `Start level ${level}` : "Start";
+    $("pickLevel").hidden = !game?.has("slave");
   }
   async function pick(input, state) {
     const files = [...input.files];
@@ -457,6 +461,7 @@ const App = (() => {
     $("sound").textContent = `Sound: ${Sound.on ? "on" : "off"}`;
     $("lives").textContent = `Infinite lives: ${endless ? "on" : "off"}`;
     $("shield").textContent = `Invincible: ${shield ? "on" : "off"}`;
+    $("money").textContent = `Money: ${rich ? "unlimited" : "normal"}`;
     $("ship").textContent = `Ship: ${["normal", "fast", "fastest"][ship]}`;
     $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
@@ -464,6 +469,21 @@ const App = (() => {
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
   $("lives").onclick = () => { endless = !endless; core?._web_endless_lives(endless ? 1 : 0); setting("lives", endless ? "on" : "off"); labels(); };
   $("shield").onclick = () => { shield = !shield; core?._web_no_damage(shield ? 1 : 0); setting("shield", shield ? "on" : "off"); labels(); };
+  $("money").onclick = () => { rich = !rich; core?._web_money(rich ? 1 : 0); setting("money", rich ? "on" : "off"); labels(); };
+  // A level chosen starts at once, here and on later visits.
+  const levels = () => {
+    for (const b of document.querySelectorAll("[data-level]")) b.setAttribute("aria-current", +b.dataset.level === level);
+    $("levels").hidden = false;
+  };
+  $("pickLevel").onclick = $("changeLevel").onclick = levels;
+  $("noLevel").onclick = () => { $("levels").hidden = true; };
+  for (const b of document.querySelectorAll("[data-level]")) b.onclick = () => {
+    level = +b.dataset.level;
+    setting("level", level);
+    $("levels").hidden = true;
+    Sound.unlock();
+    start();
+  };
   $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
   $("graphics").onclick = () => { hd = !hd; most = MOST; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
