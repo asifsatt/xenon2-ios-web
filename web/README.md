@@ -19,8 +19,9 @@ code or data. The player picks their own files, which stay in their browser.
    damage, lives and money are unlimited and the level scrolls back further than it did (out
    of dead ends), all unless turned off in the Pause menu.
 
-The game draws 320 x 200 pixels. "Graphics: HD" (the default) shows them at four
-times that size with edges smoothed by xBR (a shader, `js/screen.js`, or twice the size by `src/upscale.cpp` where there is no graphics chip); "original" shows
+The game draws 320 x 200 pixels. "Graphics: HD" shows them at four
+times that size with edges smoothed by xBR (a shader, `js/screen.js`, or twice the size by `src/upscale.cpp` where there is no graphics chip); "Enhanced" (the
+default) adds richer colours, soft shading and glow to that; "original" shows
 the pixels as they are.
 
 The page keeps the files in the browser, so the next visit opens on Start. "Choose level" (there and in the Pause

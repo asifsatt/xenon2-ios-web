@@ -549,35 +549,121 @@ void main() {
   color = vec4(vec3(to) / 255.0, 1.0);
 }`;
 
+  // Enhanced: the smoothed picture with more to its colours than the Amiga's 16
+  // steps of red, green and blue. First what glows, blurred, at the game's size.
+  const GLOW = `#version 300 es
+precision highp float;
+uniform sampler2D image;
+uniform ivec2 size;
+uniform ivec2 along;       // the blur's direction; 0, 0: pick what glows
+out vec4 color;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (along == ivec2(0)) {
+    vec3 c = texelFetch(image, p, 0).rgb;
+    float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+    // Fire and lamps: bright and strongly coloured. Stone and steel hardly.
+    float fire = smoothstep(0.55, 1.0, high) * smoothstep(0.35, 0.9, (high - low) / max(high, 0.001));
+    float white = smoothstep(0.88, 1.0, low);
+    color = vec4(c * min(1.0, fire + 0.4 * white), 1.0);
+    return;
+  }
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  for (int i = -6; i <= 6; ++i) {
+    float w = exp(-float(i * i) / 14.0);
+    sum += w * texelFetch(image, clamp(p + along * i, ivec2(0), size - 1), 0).rgb;
+    total += w;
+  }
+  color = vec4(sum / total, 1.0);
+}`;
+  const ENHANCE = `#version 300 es
+precision highp float;
+uniform sampler2D image;   // 4 times the game's size
+uniform sampler2D glow;
+uniform ivec2 size;
+out vec4 color;
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+const ivec2 NEAR[12] = ivec2[12](ivec2(3, 0), ivec2(1, 3), ivec2(-2, 3), ivec2(-3, 0), ivec2(-1, -3), ivec2(2, -3),
+  ivec2(5, 3), ivec2(0, 6), ivec2(-5, 3), ivec2(-5, -3), ivec2(0, -6), ivec2(5, -3));
+vec3 at(ivec2 p) { return texelFetch(image, clamp(p, ivec2(0), size - 1), 0).rgb; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  p.y = size.y - 1 - p.y;
+  vec3 c = at(p), sum = c;
+  float total = 1.0;
+  // Steps of one shade into the next become gradients; edges stay.
+  // (Plain space has none, and is most of the screen.)
+  bool plain = c == vec3(0.0) && at(p + ivec2(6, 0)) == c && at(p - ivec2(6, 0)) == c && at(p + ivec2(0, 6)) == c && at(p - ivec2(0, 6)) == c;
+  if (!plain) for (int i = 0; i < 12; ++i) {
+    vec3 n = at(p + NEAR[i]);
+    vec3 d = n - c;
+    float w = exp(-dot(d, d) * 38.0) * (i < 6 ? 1.0 : 0.7);
+    sum += n * w;
+    total += w;
+  }
+  vec3 s = sum / total;
+  // Light from the top left on what the shading says is raised.
+  float slope = dot(at(p + ivec2(3, 3)) - at(p - ivec2(3, 3)), LUMA);
+  float lit = dot(s, LUMA);
+  s *= 1.0 + clamp(slope, -0.35, 0.35) * 0.45 * smoothstep(0.04, 0.25, lit);
+  // Shadows opened up, contrast above them, then colour: most where there is little.
+  s = pow(max(s, vec3(0.0)), vec3(0.80));
+  lit = dot(s, LUMA);
+  s = mix(s, s * s * (3.0 - 2.0 * s), 0.55) * 1.12;
+  float high = max(s.r, max(s.g, s.b)), low = min(s.r, min(s.g, s.b)), much = (high - low) / max(high, 0.001);
+  s = mix(vec3(dot(s, LUMA)), s, 1.0 + 0.55 * smoothstep(0.02, 0.25, much) * (1.25 - much));
+  // Cool shadows, warm lights.
+  s *= mix(vec3(0.92, 1.0, 1.14), vec3(1.06, 1.01, 0.94), smoothstep(0.08, 0.75, lit));
+  vec3 g = texture(glow, (vec2(p) + 0.5) / vec2(size)).rgb;
+  s = max(s, vec3(0.0));
+  s += g * 1.5 * (1.0 - 0.6 * min(s, vec3(1.0)));
+  // Empty space: faint clouds of deep blue instead of plain black.
+  vec2 q = vec2(p) / 1280.0;
+  float cloud = 0.5 + 0.25 * sin(q.x * 7.0 + 2.0 * sin(q.y * 5.0 + 1.0)) + 0.25 * sin(q.y * 9.0 - 2.5 * sin(q.x * 4.0));
+  s += mix(vec3(0.010, 0.016, 0.040), vec3(0.040, 0.030, 0.105), cloud) * (1.0 - smoothstep(0.0, 0.12, lit));
+  // Half a step of noise against banding.
+  float noise = fract(52.9829189 * fract(dot(vec2(p), vec2(0.06711056, 0.00583715)))) - 0.5;
+  color = vec4(s + noise / 255.0, 1.0);
+}`;
+
   // Draws on `canvas`, or null where there is no graphics chip to do it (the
   // canvas is then still free for "2d"). redraw(): the picture was lost.
   function create(canvas, force, redraw) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: !force });
     if (!gl) return null;
-    let at, small, twice, frame, rows = 0, lost = false;
-    const texture = () => {
+    let plain, glowing, enhancing, small, twice, full, lights, blurred, rows = 0, lost = false;
+    const texture = (soft) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, soft ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_MAG_FILTER, soft ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
         gl.texParameteri(gl.TEXTURE_2D, k, v);
       return t;
     };
-    function setUp() {
+    function build(fragment, names) {
       const program = gl.createProgram();
-      for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, text);
         gl.compileShader(shader);
         gl.attachShader(program, shader);
       }
       gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
-      gl.useProgram(program);
-      at = Object.fromEntries(["size", "scale", "flip"].map((n) => [n, gl.getUniformLocation(program, n)]));
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+      return { program, ...Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) };
+    }
+    function setUp() {
+      plain = build(FRAGMENT, ["size", "scale", "flip"]);
+      glowing = build(GLOW, ["size", "along"]);
+      enhancing = build(ENHANCE, ["size", "glow"]);
+      if (!plain) return false;
       gl.bindVertexArray(gl.createVertexArray());
-      small = texture();
-      twice = texture();
-      frame = gl.createFramebuffer();
+      const target = (scale, soft) => ({ texture: texture(soft), scale, frame: gl.createFramebuffer() });
+      small = target(1);
+      twice = target(2);
+      full = target(4);
+      lights = target(1, true);
+      blurred = target(1, true);
       rows = 0;
       return true;
     }
@@ -585,31 +671,64 @@ void main() {
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; });
     canvas.addEventListener("webglcontextrestored", () => { lost = !setUp(); redraw(); });
     const pass = (from, w, h, scale, to) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to);
-      gl.bindTexture(gl.TEXTURE_2D, from);
+      gl.useProgram(plain.program);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.frame : null);
+      gl.bindTexture(gl.TEXTURE_2D, from.texture);
       gl.viewport(0, 0, w * scale, h * scale);
-      gl.uniform2i(at.size, w, h);
-      gl.uniform1i(at.scale, scale);
-      gl.uniform1i(at.flip, to ? 0 : h * scale);
+      gl.uniform2i(plain.size, w, h);
+      gl.uniform1i(plain.scale, scale);
+      gl.uniform1i(plain.flip, to ? 0 : h * scale);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
-    // 320 x h RGBA pixels, on a canvas already `scale` (1, 2 or 4) times that.
-    function draw(pixels, h, scale) {
+    const glowPass = (from, to, h, x, y) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame);
+      gl.bindTexture(gl.TEXTURE_2D, from.texture);
+      gl.uniform2i(glowing.along, x, y);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    function enhance(h) {
+      gl.useProgram(glowing.program);
+      gl.viewport(0, 0, 320, h);
+      gl.uniform2i(glowing.size, 320, h);
+      glowPass(small, lights, h, 0, 0);
+      glowPass(lights, blurred, h, 1, 0);
+      glowPass(blurred, lights, h, 0, 1);
+      glowPass(lights, blurred, h, 2, 0);
+      glowPass(blurred, lights, h, 0, 2);
+      gl.useProgram(enhancing.program);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, 1280, h * 4);
+      gl.uniform2i(enhancing.size, 1280, h * 4);
+      gl.uniform1i(enhancing.glow, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, lights.texture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, full.texture);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);         // it is drawn to next time
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    // 320 x h RGBA pixels, on a canvas already `scale` (1, 2 or 4) times that;
+    // enhanced takes 4.
+    function draw(pixels, h, scale, enhanced) {
       if (lost) return;
       if (h !== rows) {
         rows = h;
-        for (const [t, k] of [[small, 1], [twice, 2]]) {
-          gl.bindTexture(gl.TEXTURE_2D, t);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 320 * k, h * k, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (const t of [small, twice, full, lights, blurred]) {
+          gl.bindTexture(gl.TEXTURE_2D, t.texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 320 * t.scale, h * t.scale, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture, 0);
         }
-        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, twice, 0);
       }
-      gl.bindTexture(gl.TEXTURE_2D, small);
+      gl.bindTexture(gl.TEXTURE_2D, small.texture);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 320, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       if (scale === 4) {
-        pass(small, 320, h, 2, frame);
-        pass(twice, 640, h * 2, 2, null);
+        const last = enhanced && glowing && enhancing;
+        pass(small, 320, h, 2, twice);
+        pass(twice, 640, h * 2, 2, last ? full : null);
+        if (last) enhance(h);
       } else {
         pass(small, 320, h, scale, null);
       }
@@ -871,13 +990,15 @@ const App = (() => {
   // HD: the picture at 4 times its size with its edges smoothed; 2 without a
   // graphics chip, or as it is if even that takes too long.
   const MOST = gpu ? 4 : 2;
-  let hd = setting("graphics") !== "original", most = MOST, spent = 0, drawn = 0;
+  // Enhanced: HD with richer colours, soft shading and glow; the graphics chip's only.
+  const LOOKS = gpu ? ["enhanced", "hd", "original"] : ["hd", "original"];
+  let look = LOOKS.includes(setting("graphics")) ? setting("graphics") : LOOKS[0], most = MOST, spent = 0, drawn = 0, lighter = false;
   function draw() {
     // The rows the game's display uses (at least 200), so the picture fills the
     // screen; the 256 of a PAL screen are 4:3.
     const top = core._web_top(), bottom = core._web_bottom();
     const want = Math.min(256, Math.max(200, bottom - top)), from = Math.max(0, Math.min(256 - want, Math.round((top + bottom - want) / 2)));
-    const k = hd ? most : 1;
+    const k = look !== "original" ? most : 1;
     if (want !== rows || k !== scale) {
       rows = want;
       scale = k;
@@ -892,7 +1013,7 @@ const App = (() => {
     // The game draws a new picture every third frame or so.
     if (!core._web_changed(at, want) && !fresh) return;
     fresh = false;
-    if (gpu) return gpu.draw(core.HEAPU8.subarray(at, at + 320 * want * 4), want, k);
+    if (gpu) return gpu.draw(core.HEAPU8.subarray(at, at + 320 * want * 4), want, k, look === "enhanced" && !lighter);
     if (k > 1) at = core._web_upscale(at, want, k);
     paint.putImageData(new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer, at, 320 * want * k * k * 4), 320 * k, want * k), 0, 0);
     spent += performance.now() - began;
@@ -915,12 +1036,31 @@ const App = (() => {
     core?._web_rate(hz);
     $("speed").textContent = `Speed: ${hz} Hz`;
   }
+  // Enhanced slowing the game down gives way to HD, if that turns out to help
+  // (it won't where the browser itself is held to 30 frames, as in Low Power Mode).
+  const pace = { ticks: 0, from: 0, trial: 0, done: false };
+  function watchPace(now) {
+    if (pace.done || look !== "enhanced") return;
+    if (!pace.ticks++) { pace.from = now; return; }
+    if (pace.ticks <= 90) return;
+    const each = (now - pace.from) / (pace.ticks - 1);
+    pace.ticks = 0;
+    if (pace.trial) {
+      pace.done = true;
+      if (each > pace.trial * 0.8) lighter = false;
+    } else if (each > 24) {
+      pace.trial = each;
+      lighter = true;
+    }
+    labels();
+  }
   let last = 0, owed = 0, next = 0;
   function tick(now) {
     if (!app.running) return;
     next = requestAnimationFrame(tick);
     owed = Math.min(owed + now - last, FRAME * 5);     // behind: don't try to catch it all up
     last = now;
+    watchPace(now);
     try {
       let ran = false;
       while (owed >= FRAME) {
@@ -940,6 +1080,7 @@ const App = (() => {
     if (app.running || !core) return;
     $("menu").hidden = true;
     app.running = true;
+    pace.ticks = 0;
     last = performance.now();
     owed = 0;
     cancelAnimationFrame(next);             // one from before a pause may still be due
@@ -1085,7 +1226,7 @@ const App = (() => {
     $("shield").textContent = `Invincible: ${shield ? "on" : "off"}`;
     $("money").textContent = `Money: ${rich ? "unlimited" : "normal"}`;
     $("ship").textContent = `Ship: ${["normal", "fast", "fastest"][ship]}`;
-    $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
+    $("graphics").textContent = `Graphics: ${{ enhanced: lighter ? "HD (Enhanced too slow)" : "Enhanced", hd: "HD", original: "original" }[look]}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
@@ -1107,7 +1248,7 @@ const App = (() => {
     start();
   };
   $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
-  $("graphics").onclick = () => { hd = !hd; most = MOST; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
+  $("graphics").onclick = () => { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; most = MOST; spent = drawn = 0; lighter = false; pace.trial = 0; pace.done = false; setting("graphics", look); labels(); fresh = true; if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();

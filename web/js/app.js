@@ -249,13 +249,15 @@ const App = (() => {
   // HD: the picture at 4 times its size with its edges smoothed; 2 without a
   // graphics chip, or as it is if even that takes too long.
   const MOST = gpu ? 4 : 2;
-  let hd = setting("graphics") !== "original", most = MOST, spent = 0, drawn = 0;
+  // Enhanced: HD with richer colours, soft shading and glow; the graphics chip's only.
+  const LOOKS = gpu ? ["enhanced", "hd", "original"] : ["hd", "original"];
+  let look = LOOKS.includes(setting("graphics")) ? setting("graphics") : LOOKS[0], most = MOST, spent = 0, drawn = 0, lighter = false;
   function draw() {
     // The rows the game's display uses (at least 200), so the picture fills the
     // screen; the 256 of a PAL screen are 4:3.
     const top = core._web_top(), bottom = core._web_bottom();
     const want = Math.min(256, Math.max(200, bottom - top)), from = Math.max(0, Math.min(256 - want, Math.round((top + bottom - want) / 2)));
-    const k = hd ? most : 1;
+    const k = look !== "original" ? most : 1;
     if (want !== rows || k !== scale) {
       rows = want;
       scale = k;
@@ -270,7 +272,7 @@ const App = (() => {
     // The game draws a new picture every third frame or so.
     if (!core._web_changed(at, want) && !fresh) return;
     fresh = false;
-    if (gpu) return gpu.draw(core.HEAPU8.subarray(at, at + 320 * want * 4), want, k);
+    if (gpu) return gpu.draw(core.HEAPU8.subarray(at, at + 320 * want * 4), want, k, look === "enhanced" && !lighter);
     if (k > 1) at = core._web_upscale(at, want, k);
     paint.putImageData(new ImageData(new Uint8ClampedArray(core.HEAPU8.buffer, at, 320 * want * k * k * 4), 320 * k, want * k), 0, 0);
     spent += performance.now() - began;
@@ -293,12 +295,31 @@ const App = (() => {
     core?._web_rate(hz);
     $("speed").textContent = `Speed: ${hz} Hz`;
   }
+  // Enhanced slowing the game down gives way to HD, if that turns out to help
+  // (it won't where the browser itself is held to 30 frames, as in Low Power Mode).
+  const pace = { ticks: 0, from: 0, trial: 0, done: false };
+  function watchPace(now) {
+    if (pace.done || look !== "enhanced") return;
+    if (!pace.ticks++) { pace.from = now; return; }
+    if (pace.ticks <= 90) return;
+    const each = (now - pace.from) / (pace.ticks - 1);
+    pace.ticks = 0;
+    if (pace.trial) {
+      pace.done = true;
+      if (each > pace.trial * 0.8) lighter = false;
+    } else if (each > 24) {
+      pace.trial = each;
+      lighter = true;
+    }
+    labels();
+  }
   let last = 0, owed = 0, next = 0;
   function tick(now) {
     if (!app.running) return;
     next = requestAnimationFrame(tick);
     owed = Math.min(owed + now - last, FRAME * 5);     // behind: don't try to catch it all up
     last = now;
+    watchPace(now);
     try {
       let ran = false;
       while (owed >= FRAME) {
@@ -318,6 +339,7 @@ const App = (() => {
     if (app.running || !core) return;
     $("menu").hidden = true;
     app.running = true;
+    pace.ticks = 0;
     last = performance.now();
     owed = 0;
     cancelAnimationFrame(next);             // one from before a pause may still be due
@@ -463,7 +485,7 @@ const App = (() => {
     $("shield").textContent = `Invincible: ${shield ? "on" : "off"}`;
     $("money").textContent = `Money: ${rich ? "unlimited" : "normal"}`;
     $("ship").textContent = `Ship: ${["normal", "fast", "fastest"][ship]}`;
-    $("graphics").textContent = `Graphics: ${hd ? "HD" : "original"}`;
+    $("graphics").textContent = `Graphics: ${{ enhanced: lighter ? "HD (Enhanced too slow)" : "Enhanced", hd: "HD", original: "original" }[look]}`;
     $("auto").textContent = `Auto-fire: ${auto ? "on" : "off"}`;
   };
   $("sound").onclick = () => { Sound.on = !Sound.on; setting("sound", Sound.on ? "on" : "off"); labels(); };
@@ -485,7 +507,7 @@ const App = (() => {
     start();
   };
   $("ship").onclick = () => { ship = (ship + 1) % 3; core?._web_ship_speed(ship); setting("ship", ship); labels(); };
-  $("graphics").onclick = () => { hd = !hd; most = MOST; spent = drawn = 0; setting("graphics", hd ? "HD" : "original"); labels(); if (core) draw(); };
+  $("graphics").onclick = () => { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; most = MOST; spent = drawn = 0; lighter = false; pace.trial = 0; pace.done = false; setting("graphics", look); labels(); fresh = true; if (core) draw(); };
   $("auto").onclick = () => { auto = !auto; setting("auto", auto ? "on" : "off"); labels(); };
   $("speed").onclick = () => { rate(hz === 50 ? 60 : 50); setting("hz", hz); };
   labels();

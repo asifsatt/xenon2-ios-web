@@ -182,7 +182,17 @@ const check = (what, ok, more = "") => { if (!ok) ++bad; console.log(`${ok ? "ok
     return `${k} ${worst} ${gl.getError()}`;
   });
   check("the shader matches at 4 times", await compare() === "4 0 0", await compare());
-  await page.tap("#pause"); await page.tap("#graphics"); await page.tap("#resume");
+  // Enhanced is the look to begin with: it changes the picture, and black stays near black.
+  const looks = await page.evaluate(() => {
+    const { gpu, canvas } = App, gl = gpu.gl, w = canvas.width, h = canvas.height, was = new Uint8Array(320 * (h / 4) * 4).map((_, i) => (i % 4 === 3 ? 255 : 0));
+    for (let i = 4 * (320 * 40 + 100); i < 4 * (320 * 40 + 120); i += 4) was[i] = 255, was[i + 1] = 136;
+    const at = (x, y, enhanced) => { gpu.draw(was, h / 4, 4, enhanced); const p = new Uint8Array(4); gl.readPixels(x * 4, h - 1 - y * 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return p[0] + p[1] + p[2]; };
+    return [at(110, 45, false), at(110, 45, true), at(250, 100, false), at(250, 100, true), gl.getError()];
+  });
+  check("Enhanced glows, and leaves space dark", looks[0] === 0 && looks[1] > 30 && looks[2] === 0 && looks[3] < 50 && looks[4] === 0, looks.join());
+  const words = await page.textContent("#graphics");
+  await page.tap("#pause"); await page.tap("#graphics"); await page.tap("#graphics"); await page.tap("#resume");
+  check("the button goes through the looks", /Enhanced/.test(words) && await page.textContent("#graphics") === "Graphics: original", words);
   check("and as it is", await compare() === "1 0 0", await compare());
   await page.tap("#pause"); await page.tap("#graphics"); await page.tap("#resume");
   await page.evaluate(() => { window.lostGl = App.gpu.gl.getExtension("WEBGL_lose_context"); lostGl.loseContext(); });
